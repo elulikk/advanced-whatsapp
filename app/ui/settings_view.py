@@ -342,6 +342,12 @@ class SettingsPanel(QWidget):
         self.btn_refresh_wa.setCursor(Qt.PointingHandCursor)
         self.btn_refresh_wa.clicked.connect(self.refresh_whatsapp_status)
         actions_layout.addWidget(self.btn_refresh_wa)
+        self.btn_pause_wa = QPushButton("Desconectar")
+        self.btn_pause_wa.setToolTip("Corta la conexión con WhatsApp sin desvincular la cuenta. "
+                                     "No llegan ni salen mensajes hasta que vuelvas a conectar.")
+        self.btn_pause_wa.setCursor(Qt.PointingHandCursor)
+        self.btn_pause_wa.clicked.connect(self._on_pause_clicked)
+        actions_layout.addWidget(self.btn_pause_wa)
         actions_layout.addStretch()
 
         self.btn_disconnect = QPushButton("Cerrar sesión (desvincular)…")
@@ -904,6 +910,8 @@ class SettingsPanel(QWidget):
                 text, color = "● Esperando que escanees el código QR", C["warn"]
             elif status_text == "connecting":
                 text, color = "● Conectando…", C["warn"]
+            elif status_text == "paused":
+                text, color = "● Desconectado a pedido (la cuenta sigue vinculada)", C["warn"]
             else:
                 text, color = "● Desconectado", "#e58a84"
             if not st.get("online"):
@@ -913,11 +921,21 @@ class SettingsPanel(QWidget):
             self.lbl_wa_status.setText(text)
             self.lbl_wa_status.setStyleSheet(f"font-size: 14px; font-weight: 600; color: {color};")
             self.btn_disconnect.setEnabled(status_text == "connected")
+            self._wa_status = status_text
+            self.btn_pause_wa.setText("Desconectar" if status_text == "connected" else "Volver a conectar")
+            self.btn_pause_wa.setEnabled(bool(st.get("online")) and status_text not in ("qr_ready", "logged_out"))
             extra = f" · reinicios automáticos: {self.gateway.restarts}" if self.gateway.restarts else ""
             self.lbl_wa_details.setText(f"Puertos internos: gateway {GATEWAY_PORT} · webhook {WEBHOOK_PORT} · versión del gateway "
                                         f"{self.gateway.build}{extra}")
         except Exception as e:
             self.lbl_wa_status.setText(f"Error consultando el estado: {e}")
+
+    def _on_pause_clicked(self):
+        connected = getattr(self, "_wa_status", "") == "connected"
+        res = self.gateway.pause_connection() if connected else self.gateway.reconnect()
+        if not res.get("success"):
+            QMessageBox.critical(self, "Error", f"No se pudo cambiar la conexión: {res.get('error')}")
+        QTimer.singleShot(400, self.refresh_whatsapp_status)
 
     def _on_disconnect_clicked(self):
         reply = QMessageBox.question(

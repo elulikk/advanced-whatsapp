@@ -503,6 +503,7 @@ class ChatListPanel(QWidget):
     chat_selected = Signal(dict)
     chat_lock_changed = Signal(str)   # se bloqueó o desbloqueó un chat (jid)
     open_qr_requested = Signal()
+    reconnect_requested = Signal()
     new_chat_requested = Signal()
     refresh_requested = Signal()
     unread_total_changed = Signal(int)
@@ -600,7 +601,7 @@ class ChatListPanel(QWidget):
         self.btn_conn.setText("Vincular")
         self.btn_conn.setObjectName("chip")
         self.btn_conn.setCursor(Qt.PointingHandCursor)
-        self.btn_conn.clicked.connect(self.open_qr_requested.emit)
+        self.btn_conn.clicked.connect(self._on_conn_button)
         cb.addWidget(self.btn_conn, alignment=Qt.AlignVCenter)
         self.conn_banner.setVisible(False)
         layout.addWidget(self.conn_banner)
@@ -708,12 +709,18 @@ class ChatListPanel(QWidget):
         if self._conn_state == "connected":
             self._conn_timer.stop()
             self.conn_banner.setVisible(False)
-        elif self._conn_state in ("qr_ready", "logged_out"):
+        elif self._conn_state in ("qr_ready", "logged_out", "paused"):
             self._show_conn_banner()
         elif not self._conn_timer.isActive() and not self.conn_banner.isVisible():
             self._conn_timer.start()
         elif self.conn_banner.isVisible():
             self._show_conn_banner()
+
+    def _on_conn_button(self):
+        if self._conn_state == "paused":
+            self.reconnect_requested.emit()
+        else:
+            self.open_qr_requested.emit()
 
     def _show_conn_banner(self):
         st = self._conn_state
@@ -721,6 +728,11 @@ class ChatListPanel(QWidget):
             return
         if st in ("qr_ready", "logged_out"):
             self.lbl_conn.setText("WhatsApp no está vinculado en esta PC. Escaneá el código QR con tu celular.")
+            self.btn_conn.setText("Vincular")
+            self.btn_conn.setVisible(True)
+        elif st == "paused":
+            self.lbl_conn.setText("Desconectaste WhatsApp: no llegan ni salen mensajes hasta que vuelvas a conectar.")
+            self.btn_conn.setText("Volver a conectar")
             self.btn_conn.setVisible(True)
         else:
             self.lbl_conn.setText("Sin conexión con WhatsApp. Reconectando… Revisá la conexión a internet de la PC.")

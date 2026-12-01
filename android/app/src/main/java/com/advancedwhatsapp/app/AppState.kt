@@ -11,11 +11,13 @@ data class Connection(
     val qrDataUrl: String? = null,
 ) {
     val isConnected get() = status == "connected"
+    val isPaused get() = status == "paused"
     val label: String
         get() = when (status) {
             "connected" -> "Conectado" + (pushName?.takeIf { it.isNotEmpty() }?.let { " como $it" } ?: "")
             "qr_ready", "logged_out" -> "Falta vincular la cuenta"
             "starting" -> "Arrancando…"
+            "paused" -> "Desconectado (en pausa)"
             else -> "Conectando…"
         }
 }
