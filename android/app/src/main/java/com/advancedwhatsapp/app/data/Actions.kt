@@ -3,6 +3,7 @@ package com.advancedwhatsapp.app.data
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.advancedwhatsapp.app.App
+import com.advancedwhatsapp.app.AppState
 import com.advancedwhatsapp.app.Prefs
 import com.advancedwhatsapp.app.ai.AutoTranscriber
 import com.advancedwhatsapp.app.ai.ImageReader
@@ -180,6 +181,17 @@ object Actions {
 
     fun unlink() {
         GatewayClient.post("/disconnect")
+    }
+
+    /** Corta la conexión con WhatsApp sin desvincular: no llegan ni salen mensajes hasta [reconnect]. */
+    fun pauseConnection() {
+        GatewayClient.post("/pause")
+        AppState.updateConnection(JSONObject().put("status", "paused"))
+    }
+
+    fun reconnect() {
+        GatewayClient.post("/reconnect")
+        AppState.updateConnection(JSONObject().put("status", "connecting"))
     }
 
     /** Copia un archivo elegido en el selector a la carpeta de enviados, de donde lo lee el gateway. */

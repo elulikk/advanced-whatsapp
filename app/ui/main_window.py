@@ -299,6 +299,8 @@ class MainWindow(QMainWindow):
         # Conexiones internas de Paneles
         self.chat_list_panel.chat_selected.connect(self._on_chat_selected)
         self.chat_list_panel.open_qr_requested.connect(self._open_qr_dialog)
+        self.chat_list_panel.reconnect_requested.connect(
+            lambda: threading.Thread(target=self.gateway.reconnect, daemon=True).start())
         self.chat_list_panel.new_chat_requested.connect(self._on_new_chat_requested)
         self.chat_list_panel.refresh_requested.connect(self._on_refresh_requested)
         self.chat_list_panel.chat_deleted.connect(self._on_chat_removed)

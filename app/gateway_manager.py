@@ -322,6 +322,22 @@ class GatewayManager:
     def disconnect_session(self) -> Dict[str, Any]:
         return self.disconnect()
 
+    def pause_connection(self) -> Dict[str, Any]:
+        """Corta la conexión con WhatsApp sin desvincular (hasta reconnect)."""
+        return self._post_simple("/pause")
+
+    def reconnect(self) -> Dict[str, Any]:
+        return self._post_simple("/reconnect")
+
+    def _post_simple(self, path: str) -> Dict[str, Any]:
+        try:
+            r = _http.post(f"{GATEWAY_URL}{path}", timeout=5)
+            if r.status_code == 200:
+                return r.json()
+            return {"success": False, "error": f"HTTP {r.status_code}"}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
     def disconnect(self) -> Dict[str, Any]:
         try:
             r = _http.post(f"{GATEWAY_URL}/disconnect", timeout=5)

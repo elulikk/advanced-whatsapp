@@ -936,8 +936,32 @@ let cachedWaVersion = null;
 let desiredPresence = 'unavailable';
 const callTracker = new Map();   // id de llamada -> { handled, logged }
 
+// Pausa pedida por el usuario: se corta la conexión SIN desvincular (las credenciales quedan) y no se reintenta
+// hasta que pida volver a conectar. Se guarda en disco para que sobreviva a un reinicio del gateway o del celular.
+const PAUSE_FILE = path.join(USER_DATA_DIR, 'conexion_pausada');
+let userPaused = fs.existsSync(PAUSE_FILE);
+
+function setPaused(on) {
+    userPaused = on;
+    try {
+        if (on) fs.writeFileSync(PAUSE_FILE, String(Date.now()), 'utf-8');
+        else fs.rmSync(PAUSE_FILE, { force: true });
+    } catch (e) {
+        console.error('[Baileys] No se pudo guardar la pausa:', e.message);
+    }
+}
+
+function closeSocket() {
+    if (!sock) return;
+    const old = sock;
+    sock = null;
+    try { old.ev.removeAllListeners(); } catch (_) {}
+    try { old.end(undefined); } catch (_) {}
+}
+
 function scheduleReconnect(ms) {
     clearTimeout(reconnectTimer);
+    if (userPaused) return;
     reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
         initWhatsApp();
@@ -958,11 +982,12 @@ async function initWhatsApp() {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
         // Cerrar el socket anterior para no dejar dos conexiones vivas con los mismos listeners
-        if (sock) {
-            const old = sock;
-            sock = null;
-            try { old.ev.removeAllListeners(); } catch (_) {}
-            try { old.end(undefined); } catch (_) {}
+        closeSocket();
+        if (userPaused) {
+            connectionStatus = 'paused';
+            console.log('[Baileys] Conexión en pausa por el usuario: no se conecta hasta que la reanude.');
+            notifyConnectionState(connectionStatus);
+            return;
         }
         connectionStatus = 'connecting';
         notifyConnectionState(connectionStatus);
@@ -973,6 +998,7 @@ async function initWhatsApp() {
             if (latest?.version) cachedWaVersion = latest.version;
         }
         const version = cachedWaVersion || undefined;
+        if (userPaused) return;   // se pausó mientras se preparaba la conexión
 
         const msgRetryCounterCache = {
             _cache: new Map(),
@@ -2959,9 +2985,42 @@ app.post('/pin', async (req, res) => {
     }
 });
 
+// Desconectar sin desvincular: corta la conexión con WhatsApp (no llegan ni salen mensajes, el celular
+// vuelve a ser el único dispositivo activo) y la deja así hasta POST /reconnect. Las credenciales quedan.
+app.post('/pause', (req, res) => {
+    try {
+        setPaused(true);
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        closeSocket();
+        connectionStatus = 'paused';
+        currentQR = null;
+        currentQRDataUrl = null;
+        console.log('[Baileys] Conexión pausada por el usuario.');
+        notifyConnectionState('paused');
+        res.json({ success: true, status: connectionStatus });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Volver a conectar: sale de la pausa (o fuerza un reintento inmediato si estaba esperando)
+app.post('/reconnect', (req, res) => {
+    try {
+        setPaused(false);
+        reconnectAttempts = 0;
+        console.log('[Baileys] Reconexión pedida por el usuario.');
+        initWhatsApp().catch(() => {});
+        res.json({ success: true });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 app.post('/disconnect', async (req, res) => {
     try {
         console.log('[Baileys] Cerrando sesión y reiniciando claves para emparejamiento limpio...');
+        setPaused(false);
         if (sock) {
             await sock.logout().catch(() => {});
         }

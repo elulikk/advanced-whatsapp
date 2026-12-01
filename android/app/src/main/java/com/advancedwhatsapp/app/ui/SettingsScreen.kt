@@ -91,6 +91,30 @@ fun SettingsScreen(onBack: () -> Unit, onExtras: () -> Unit = {}, onPrivacy: () 
             Section("WhatsApp")
             Text(conn.label, color = C.text)
             conn.phone?.let { Text("+$it", color = C.text2) }
+            if (conn.isPaused) {
+                Text("No llegan ni salen mensajes hasta que vuelvas a conectar. La cuenta sigue vinculada.", color = C.text2, fontSize = 13.sp)
+                OutlinedButton(onClick = {
+                    scope.launch(Dispatchers.IO) {
+                        try {
+                            Actions.reconnect()
+                        } catch (e: Exception) {
+                            withContext(Dispatchers.Main) { toast(c, e.message ?: "No se pudo reconectar.") }
+                        }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Volver a conectar") }
+            } else if (conn.status != "qr_ready" && conn.status != "logged_out" && conn.status != "starting") {
+                OutlinedButton(onClick = {
+                    scope.launch(Dispatchers.IO) {
+                        try {
+                            if (conn.isConnected) Actions.pauseConnection() else Actions.reconnect()
+                        } catch (e: Exception) {
+                            withContext(Dispatchers.Main) { toast(c, e.message ?: "No se pudo cambiar la conexión.") }
+                        }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (conn.isConnected) "Desconectar (sin desvincular)" else "Reintentar conexión ahora")
+                }
+            }
             if (conn.isConnected) {
                 OutlinedButton(onClick = { confirmUnlink = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Desvincular esta cuenta", color = C.danger)

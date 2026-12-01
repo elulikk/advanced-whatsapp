@@ -134,7 +134,8 @@ class GatewayService : Service() {
                     killNode()
                 }
             }
-            delay(if (AppState.connection.value.status == "connected") 30_000 else 4_000)
+            val st = AppState.connection.value.status
+            delay(if (st == "connected" || st == "paused") 30_000 else 4_000)
         }
     }
 

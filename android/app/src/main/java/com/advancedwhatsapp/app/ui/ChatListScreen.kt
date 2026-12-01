@@ -391,11 +391,18 @@ private fun TabsDialog(
 private fun ConnectionBanner(status: String, label: String, onLink: () -> Unit) {
     if (status == "connected") return
     val needsLink = status == "qr_ready" || status == "logged_out"
+    val paused = status == "paused"
+    val scope = rememberCoroutineScope()
     Text(
-        if (needsLink) "$label. Tocá acá." else label,
-        color = if (needsLink) C.ember else C.text2, fontSize = 13.sp,
-        modifier = Modifier.fillMaxWidth().background(C.raised).clickable(enabled = needsLink, onClick = onLink)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+        when {
+            needsLink -> "$label. Tocá acá."
+            paused -> "$label. Tocá para volver a conectar."
+            else -> label
+        },
+        color = if (needsLink || paused) C.ember else C.text2, fontSize = 13.sp,
+        modifier = Modifier.fillMaxWidth().background(C.raised).clickable(enabled = needsLink || paused) {
+            if (paused) scope.launch(Dispatchers.IO) { runCatching { Actions.reconnect() } } else onLink()
+        }.padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
 
