@@ -91,7 +91,7 @@ fun UpdateSettings() {
                     progress = null
                     busy = false
                 }
-            }) { Text("Actualizar a ${found.version}") }
+            }) { Text("Actualizar Advanced WhatsApp a ${found.version}") }
         }
     }
     progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }

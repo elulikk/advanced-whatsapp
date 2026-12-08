@@ -30,7 +30,7 @@ class UpdateException(message: String) : Exception(message)
 object Updater {
     const val DEFAULT_REPO = "elulikk/advanced-whatsapp"
     const val TAG_PREFIX = "android-v"
-    const val CHECK_INTERVAL_MS = 12 * 3600 * 1000L
+    const val CHECK_INTERVAL_MS = 3 * 3600 * 1000L   // cada 3 h, como ERIK
     private const val APK_MIME = "application/vnd.android.package-archive"
     private val ASSET = Regex("^AdvancedWhatsapp-Android-(\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.\\-+]*)?)\\.apk$")
 
@@ -198,7 +198,7 @@ object Updater {
     // ── Estado compartido con la pantalla ──
     @Volatile var available: UpdateInfo? = null
 
-    /** Busca (al abrir y cada 12 h): guarda el resultado y avisa con una notificación una vez por versión. */
+    /** Busca (al abrir y cada 3 h): guarda el resultado y avisa con una notificación una vez por versión. */
     fun autoCheck() {
         if (!Prefs.autoUpdate) return
         val info = try { check() } catch (e: UpdateException) { return }

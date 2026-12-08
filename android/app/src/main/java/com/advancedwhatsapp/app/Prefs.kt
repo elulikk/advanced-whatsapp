@@ -151,7 +151,7 @@ object Prefs {
         get() = p.getInt("auto_archive_days", 0)
         set(v) = p.edit().putInt("auto_archive_days", v).apply()
     /** Para las copias: ajustes que no son secretos (sin token, claves de IA ni contraseña de bloqueo), con tipos simples. */
-    /** Buscar versiones nuevas en GitHub al abrir y cada 12 h (Ajustes). */
+    /** Buscar versiones nuevas en GitHub al abrir y cada 3 h (Ajustes). */
     var autoUpdate: Boolean
         get() = p.getBoolean("auto_update", true)
         set(v) = p.edit().putBoolean("auto_update", v).apply()

@@ -3,6 +3,8 @@
 ## Sin publicar (Android 0.6.3 / PC)
 
 ### Nuevo
+- **«Actualizar Advanced WhatsApp» de verdad en la PC** (estilo ERIK): si la app corre desde la carpeta del proyecto, el botón trae los cambios de `main` con git, instala dependencias si cambiaron, verifica que compile y se reinicia sola. Si hay commits propios o archivos modificados no pisa nada y avisa; si algo falla vuelve atrás y queda como estaba.
+- **Búsqueda de actualizaciones cada 3 h** (PC y Android, antes 12 h) y botón «Actualizar Advanced WhatsApp» en los dos.
 - **«Privacidad y llamadas»** (PC: pestaña de Configuración; Android: Ajustes › Privacidad y llamadas):
   - **Modo fantasma**: desde la PC no salen tildes azules, ni «escribiendo…», ni «en línea», y los estados que mirás no avisan.
   - **Privacidad de la cuenta**: quién ve tu última vez y tu «en línea», y las tildes azules de toda la cuenta (el mismo
