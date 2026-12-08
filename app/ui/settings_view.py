@@ -699,7 +699,14 @@ class SettingsPanel(QWidget):
         title_row.addWidget(lbl_app)
         title_row.addStretch()
         layout.addLayout(title_row)
-        layout.addWidget(self._hint("Cliente de WhatsApp de escritorio · Mag Tecnología"))
+        layout.addWidget(self._hint("Cliente de WhatsApp de escritorio · Tiniebla Studio"))
+        links = QLabel(
+            f"<a style='color: {C['accent']};' href='https://elulikk.github.io/tiniebla/advanced-whatsapp/'>Página de la app</a>"
+            f"  ·  <a style='color: {C['accent']};' href='https://github.com/elulikk/advanced-whatsapp/releases'>Novedades de cada versión</a>"
+            f"  ·  <a style='color: {C['accent']};' href='https://elulikk.github.io/tiniebla/'>Tiniebla Studio</a>")
+        links.setTextFormat(Qt.RichText)
+        links.setOpenExternalLinks(True)
+        layout.addWidget(links)
 
         group = QGroupBox("Datos locales")
         grid = QGridLayout(group)
