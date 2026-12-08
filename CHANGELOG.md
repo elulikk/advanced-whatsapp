@@ -27,6 +27,7 @@
   No toca llamadas.
 
 ### Cambios
+- **Acerca de** (PC): ahora firma Tiniebla Studio (antes decía Mag Tecnología) y suma links a la página de la app, las novedades de cada versión y Tiniebla Studio.
 - Notificaciones de Android con título y texto explícitos además del estilo de mensajería, para que los relojes las muestren completas.
 - **Ícono**: globo verde con aro blanco y llama naranja con centro amarillo (PC, logo de la app e ícono adaptativo de Android).
 
