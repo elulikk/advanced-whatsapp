@@ -1,6 +1,6 @@
 # Changelog
 
-## Sin publicar (Android 0.6.3 / PC)
+## 2026-12-08 — Android 0.6.5 / PC
 
 ### Nuevo
 - **«Actualizar Advanced WhatsApp» de verdad en la PC** (estilo ERIK): si la app corre desde la carpeta del proyecto, el botón trae los cambios de `main` con git, instala dependencias si cambiaron, verifica que compile y se reinicia sola. Si hay commits propios o archivos modificados no pisa nada y avisa; si algo falla vuelve atrás y queda como estaba.
