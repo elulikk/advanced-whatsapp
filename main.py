@@ -49,6 +49,28 @@ def _setup_logging():
         pass
 
 
+def _wait_for_previous():
+    """Al reiniciar tras actualizar (--esperar-pid=N) se espera a que la instancia vieja termine de cerrarse."""
+    arg = next((a for a in ARGS if a.startswith("--esperar-pid=")), "")
+    try:
+        pid = int(arg.split("=", 1)[1]) if arg else 0
+    except ValueError:
+        pid = 0
+    if not pid or sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x00100000, False, pid)   # SYNCHRONIZE
+        if h:
+            k32.WaitForSingleObject(h, 45000)
+            k32.CloseHandle(h)
+    except Exception:
+        pass
+
+
+_wait_for_previous()
+
 # Una sola Advanced WhatsApp: si ya hay una abierta, se le pasa el pedido (mostrar / abrir un chat) y esta se cierra.
 # Se hace antes de cargar Qt para que el clic en una notificación responda rápido.
 from app.windows_integration import acquire_single_instance, forward_to_running_instance, APP_ID

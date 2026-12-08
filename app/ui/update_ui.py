@@ -1,7 +1,8 @@
 """
 Advanced WhatsApp - Interfaz de actualizaciones
 ===============================================
-- UpdateController: busca (al abrir con demora y cada 12 h, en hilo aparte), baja el Setup y lo lanza.
+- UpdateController: busca (al abrir con demora y cada 3 h, en hilo aparte). Empaquetada baja el Setup y lo lanza;
+  corriendo desde la carpeta del proyecto (git) trae origin/main como ERIK, verifica y reinicia la app.
 - UpdateBar: aviso fino arriba de la ventana ("Hay una versión nueva: 1.1.0 · Ver novedades · Actualizar").
 - UpdateAboutBox: bloque de Ajustes > Acerca de (casilla, botón "Buscar actualizaciones", estado y notas).
 """
@@ -35,6 +36,8 @@ class UpdateController(QObject):
     download_failed = Signal(str)
     state_changed = Signal()
     install_ready = Signal(str)
+    stage = Signal(str)                  # texto del paso actual (modo git)
+    source_ready = Signal()              # modo git: cambios aplicados, falta reiniciar
 
     def __init__(self, window, parent=None):
         super().__init__(parent or window)
@@ -45,14 +48,16 @@ class UpdateController(QObject):
         self._cancel = False
         self.last_error = ""
         self.last_check = 0.0
+        self.source = not FROZEN and updater.is_source_install()
         self.update_found.connect(self._remember)
         self.install_ready.connect(self._install)
+        self.source_ready.connect(self._restart_source)
         self._timer = QTimer(self)
         self._timer.setInterval(updater.CHECK_INTERVAL_S * 1000)
         self._timer.timeout.connect(lambda: self.check(manual=False))
 
     def start(self):
-        """Primera búsqueda con demora (no frena el arranque) y luego cada 12 h."""
+        """Primera búsqueda con demora (no frena el arranque) y luego cada 3 h."""
         self._timer.start()
         QTimer.singleShot(updater.STARTUP_DELAY_MS, lambda: self.check(manual=False))
 
@@ -73,7 +78,10 @@ class UpdateController(QObject):
 
     def _check_worker(self, manual: bool):
         try:
-            info = updater.check_for_update(configured_repo(), APP_VERSION)
+            if self.source:
+                info = updater.check_source_update(APP_VERSION, configured_repo())
+            else:
+                info = updater.check_for_update(configured_repo(), APP_VERSION)
         except updater.UpdateError as e:
             self._finish_check()
             self.last_error = str(e)
@@ -101,16 +109,31 @@ class UpdateController(QObject):
     # ── Instalación ──
     @property
     def can_install(self) -> bool:
+        if self.source:
+            return bool(self.info) and not getattr(self.info, "blocker", "")
         return FROZEN
+
+    @property
+    def blocker(self) -> str:
+        return getattr(self.info, "blocker", "") if self.source and self.info else ""
 
     def show_notes(self):
         if self.info:
             NotesDialog(self.info, self._window).exec()
 
     def start_update(self):
-        """Empaquetada: baja el Setup y lo lanza. En desarrollo solo abre la página del release."""
+        """Empaquetada: baja el Setup y lo lanza. Desde git: trae los cambios y reinicia. Si no se puede, abre GitHub."""
         info = self.info
         if not info or self.downloading:
+            return
+        if self.source and self.can_install:
+            self.downloading = True
+            self.state_changed.emit()
+            threading.Thread(target=self._apply_worker, args=(info,), daemon=True,
+                             name="advancedwhatsapp-update-apply").start()
+            return
+        if self.blocker:
+            self.download_failed.emit(self.blocker)
             return
         if not self.can_install:
             if info.page_url:
@@ -146,18 +169,48 @@ class UpdateController(QObject):
             return
         self.install_ready.emit(path)   # de vuelta en el hilo de Qt
 
+    def _apply_worker(self, info):
+        try:
+            updater.apply_source_update(info, say=self.stage.emit)
+        except updater.UpdateError as e:
+            self._apply_failed(str(e))
+            return
+        except Exception as e:
+            self._apply_failed(f"No se pudo actualizar: {e}. Quedó todo como estaba.")
+            return
+        self.source_ready.emit()        # de vuelta en el hilo de Qt
+
+    def _apply_failed(self, msg: str):
+        self.downloading = False
+        self.state_changed.emit()
+        self.download_failed.emit(msg)
+
+    def _close_for_update(self):
+        """Cierra la ventana y el gateway con orden (el gateway nuevo arranca con la app nueva)."""
+        w = self._window
+        w._quitting = True
+        w._save_geometry()
+        w.shutdown()
+        try:   # un gateway que no arrancó esta app también traba los archivos: pedirle que salga
+            from app import gateway_manager as gm
+            gm._http.post(f"{gm.GATEWAY_URL}/shutdown", timeout=2)
+        except Exception:
+            pass
+
+    def _restart_source(self):
+        self.stage.emit("Reiniciando Advanced WhatsApp…")
+        try:
+            self._close_for_update()
+            updater.relaunch_source()
+        except Exception as e:
+            self._apply_failed(f"Los cambios quedaron aplicados pero no se pudo reabrir sola: {e}. Abrila de nuevo.")
+            return
+        QApplication.instance().quit()
+
     def _install(self, path: str):
         """Cierra la app (y el gateway) con orden y lanza el instalador en silencio."""
-        w = self._window
         try:
-            w._quitting = True
-            w._save_geometry()
-            w.shutdown()
-            try:   # un gateway que no arrancó esta app también traba los archivos: pedirle que salga
-                from app import gateway_manager as gm
-                gm._http.post(f"{gm.GATEWAY_URL}/shutdown", timeout=2)
-            except Exception:
-                pass
+            self._close_for_update()
             updater.launch_installer(path)
         except Exception as e:
             self.downloading = False
@@ -187,6 +240,12 @@ class NotesDialog(QDialog):
         close.clicked.connect(self.accept)
         row.addWidget(close)
         lay.addLayout(row)
+
+
+def _update_label(ctl: UpdateController) -> str:
+    if ctl.can_install:
+        return "Actualizar Advanced WhatsApp"
+    return "Ver los cambios" if ctl.source else "Ver en GitHub"
 
 
 def _link_button(text: str) -> QPushButton:
@@ -233,6 +292,7 @@ class UpdateBar(QFrame):
         ctl.state_changed.connect(self.refresh)
         ctl.progress.connect(self._on_progress)
         ctl.download_failed.connect(lambda m: self.label.setText(m))
+        ctl.stage.connect(self.label.setText)
         self.refresh()
 
     def _dismiss(self):
@@ -258,10 +318,10 @@ class UpdateBar(QFrame):
         self.btn_close.setVisible(not busy)
         if busy:
             self.progress.setRange(0, 0)
-            self.label.setText("Bajando la actualización…")
+            self.label.setText("Preparando la actualización…" if self.ctl.source else "Bajando la actualización…")
         else:
             self.label.setText(f"Hay una versión nueva: {info.version} ·")
-            self.btn_update.setText("Actualizar" if self.ctl.can_install else "Ver en GitHub")
+            self.btn_update.setText(_update_label(self.ctl))
         self.show()
 
 
@@ -296,8 +356,10 @@ class UpdateAboutBox(QGroupBox):
         self.notes.setReadOnly(True)
         self.notes.setMaximumHeight(160)
         lay.addWidget(self.notes)
-        hint = QLabel(f"Las versiones salen de GitHub Releases ({configured_repo()}). "
-                      "Se puede cambiar con update_repo en config.ini.")
+        origin = (f"Corre desde la carpeta del proyecto: se actualiza trayendo {updater.GIT_REMOTE}/{updater.GIT_BRANCH} "
+                  "con git, verifica que compile y se reinicia sola." if ctl.source else
+                  f"Las versiones salen de GitHub Releases ({configured_repo()}).")
+        hint = QLabel(origin + " El repositorio se puede cambiar con update_repo en config.ini.")
         hint.setObjectName("hint")
         hint.setWordWrap(True)
         lay.addWidget(hint)
@@ -307,6 +369,7 @@ class UpdateAboutBox(QGroupBox):
         ctl.check_failed.connect(lambda m: self._set_status(m, error=True))
         ctl.download_failed.connect(lambda m: self._set_status(m, error=True))
         ctl.progress.connect(lambda d, t: self._set_status(f"Bajando… {d * 100 // t}%") if t else None)
+        ctl.stage.connect(self._set_status)
         ctl.state_changed.connect(self.refresh)
         self.refresh()
 
@@ -327,7 +390,12 @@ class UpdateAboutBox(QGroupBox):
         self.btn_update.setEnabled(not busy)
         self.notes.setVisible(bool(info))
         if info:
-            self.btn_update.setText("Actualizar ahora" if self.ctl.can_install else "Ver en GitHub")
+            self.btn_update.setText(_update_label(self.ctl))
             self.notes.setPlainText(f"Novedades de la versión {info.version}\n\n{info.notes or 'Sin notas.'}")
-            extra = "" if self.ctl.can_install else " (en modo desarrollo solo se avisa)"
-            self._set_status(f"Hay una versión nueva: {info.version}{extra}")
+            if self.ctl.blocker:
+                self._set_status(f"Hay una versión nueva: {info.version}. {self.ctl.blocker}", error=True)
+            elif busy:
+                pass
+            else:
+                extra = "" if self.ctl.can_install else " (en modo desarrollo solo se avisa)"
+                self._set_status(f"Hay una versión nueva: {info.version}{extra}")
