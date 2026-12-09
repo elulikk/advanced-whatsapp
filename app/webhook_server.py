@@ -68,12 +68,28 @@ class WebhookHandler(BaseHTTPRequestHandler):
             self.send_response(400)
             self.end_headers()
             return
-        body = self.rfile.read(content_length).decode("utf-8", "replace")
+        raw = self.rfile.read(content_length)
+        if len(raw) < content_length:
+            # La conexión se cortó a mitad del cuerpo: 500 para que el gateway lo reintente (antes se
+            # tomaba como JSON vacío, se respondía 200 y el mensaje se perdía)
+            print(f"[Advanced WhatsApp WebhookServer] Cuerpo incompleto en {self.path}: "
+                  f"{len(raw)} de {content_length} bytes")
+            self.send_response(500)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        body = raw.decode("utf-8", "replace")
 
         try:
-            data = json.loads(body)
+            data = json.loads(body) if body.strip() else {}
         except Exception:
-            data = {}
+            # JSON roto: se rechaza con 400 (el gateway lo guarda aparte en outbox_rechazados.jsonl
+            # en vez de descartarlo sin rastro) y queda en el log
+            print(f"[Advanced WhatsApp WebhookServer] JSON inválido en {self.path}: {body[:200]!r}")
+            self.send_response(400)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if not isinstance(data, dict):
             data = {}   # un JSON que no es un objeto (lista, número…) se trata como vacío
 
@@ -138,6 +154,10 @@ class WebhookHandler(BaseHTTPRequestHandler):
                         already_read=bool(data.get("already_read"))
                     )
 
+                    # Edición que llegó antes que el original (el original vendrá por el historial):
+                    # se guarda con el texto nuevo y queda marcada como editada
+                    if saved and not existed and data.get("edited"):
+                        apply_message_edit(msg_id, text)
                     if saved and data.get("poll"):
                         set_message_poll(msg_id, data["poll"])
                     if saved and data.get("link_preview"):
@@ -149,6 +169,9 @@ class WebhookHandler(BaseHTTPRequestHandler):
                     if saved:
                         signals.message_received.emit({
                             **data, "is_new": not existed and not data.get("edited") and not data.get("revoked")})
+                else:
+                    print(f"[Advanced WhatsApp WebhookServer] Aviso incoming sin message_id/chat_jid: "
+                          f"{json.dumps(data, ensure_ascii=False)[:200]}")
 
                 self._ok()
                 return

@@ -64,11 +64,22 @@ desconocida.
 
 ### Entrega confiable (bandeja de salida)
 
-`incoming`, `sync_batch`, `read_elsewhere` y `scheduled` van por `deliverReliably()`: 3 intentos (30 s de tope cada uno) y, si la app no
-responde, el aviso se guarda en `~/.magsapp/outbox.json` (máx. 5000) y se reenvía **en orden** cada 10 s y al conectar. Mientras haya
-pendientes, lo nuevo se encola detrás para no desordenar la conversación. Un aviso que la app rechaza con 400/404/413/422, o con errores
-repetidos durante unos 5 minutos, se descarta para no bloquear la cola. Los eventos de presencia, llamadas, estados de contactos, avatares,
-acuses (`status`) y reacciones se mandan una sola vez, sin bandeja (`postEvent` / `fetch` con `.catch`).
+`incoming`, `sync_batch`, `read_elsewhere`, `reaction` y `scheduled` van por `deliverReliably()`, con **escritura previa**: el aviso
+se guarda en `~/.magsapp/outbox.json` (máx. 5000) *antes* de mandarlo y se saca cuando la app responde 200 (el guardado de la
+bandeja tras entregar es diferido: si el gateway se cae, a lo sumo se reenvía algo que la app ya tiene, y el guardado es idempotente
+por id). La bandeja se manda **en orden**: reintento rápido (0,8 / 1,6 / 2,4 s), después cada 10 s y al conectar. Un aviso que la
+app rechaza con 400/404/413/422, o con errores repetidos durante unos 5 minutos, se aparta a `outbox_rechazados.jsonl` (una línea
+JSON por aviso, se rota a los 20 MB) para no bloquear la cola; lo mismo con lo más viejo si la bandeja se desborda.
+El webhook responde 500 si el cuerpo llegó cortado (el gateway reintenta) y 400 si el JSON está roto.
+Los acuses (`status`) que no llegan quedan en memoria (el estado más alto por mensaje) y se reintentan cada 15 s. Presencia,
+llamadas, estados de contactos y avatares se mandan una sola vez, sin bandeja (`postEvent` / `fetch` con `.catch`).
+
+**Envío idempotente**: `POST /send` acepta un `message_id` propio (hex en mayúsculas, 16 a 40 caracteres; la app de PC usa
+`3EB0` + 18). Un segundo `/send` con el mismo id devuelve el resultado del primero (o espera al que está en curso) en vez de mandarlo
+otra vez. La app reusa el id cuando reintenta el mismo mensaje después de un timeout o un 5xx.
+
+**Reenvíos pedidos por el destinatario**: `getMessage` de Baileys devuelve el contenido de los últimos 1500 mensajes propios
+(`recentOwnMessages`), para que un celular que no pudo descifrar un mensaje nuestro lo reciba de nuevo.
 
 ## Endpoints de control (Python -> gateway, puerto 5016)
 
