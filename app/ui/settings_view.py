@@ -707,6 +707,10 @@ class SettingsPanel(QWidget):
         links.setTextFormat(Qt.RichText)
         links.setOpenExternalLinks(True)
         layout.addWidget(links)
+        btn_log = QPushButton("Ver historial de cambios")
+        btn_log.setCursor(Qt.PointingHandCursor)
+        btn_log.clicked.connect(self._show_changelog)
+        layout.addWidget(btn_log, 0, Qt.AlignLeft)
 
         group = QGroupBox("Datos locales")
         grid = QGridLayout(group)
@@ -736,6 +740,10 @@ class SettingsPanel(QWidget):
     # ──────────────────────────────────────────────────────────────────────────
     # MÉTODOS DE SOPORTE Y LÓGICA DE NEGOCIO
     # ──────────────────────────────────────────────────────────────────────────
+
+    def _show_changelog(self):
+        from app.ui.update_ui import ChangelogDialog
+        ChangelogDialog(self).exec()
 
     def _set_result(self, text: str, kind: str = "info"):
         color = {"ok": C["accent_hi"], "error": "#e58a84", "busy": C["text"]}.get(kind, C["text_2"])

@@ -7,6 +7,7 @@ Advanced WhatsApp - Interfaz de actualizaciones
 - UpdateAboutBox: bloque de Ajustes > Acerca de (casilla, botón "Buscar actualizaciones", estado y notas).
 """
 
+import os
 import threading
 import time
 
@@ -18,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from app import updater
-from app.config import APP_VERSION, FROZEN, get_pref, set_pref, get_setting
+from app.config import BASE_DIR, APP_VERSION, FROZEN, get_pref, set_pref, get_setting
 from app.ui.theme import C
 
 
@@ -240,6 +241,43 @@ class NotesDialog(QDialog):
         close.clicked.connect(self.accept)
         row.addWidget(close)
         lay.addLayout(row)
+
+
+class ChangelogDialog(QDialog):
+    """Historial de cambios (CHANGELOG.md) dentro de la app, sin salir a GitHub."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Historial de cambios")
+        self.resize(640, 520)
+        lay = QVBoxLayout(self)
+        box = QTextBrowser()
+        box.setOpenExternalLinks(True)
+        texto = self.leer()
+        if texto:
+            box.setMarkdown(texto)
+        else:
+            box.setPlainText("No se encontró el historial de cambios en esta instalación.\n"
+                             "Podés verlo en https://github.com/elulikk/advanced-whatsapp/releases")
+        lay.addWidget(box)
+        row = QHBoxLayout()
+        b = QPushButton("Ver en GitHub")
+        b.clicked.connect(lambda: QDesktopServices.openUrl(
+            QUrl("https://github.com/elulikk/advanced-whatsapp/releases")))
+        row.addWidget(b)
+        row.addStretch()
+        close = QPushButton("Cerrar")
+        close.clicked.connect(self.accept)
+        row.addWidget(close)
+        lay.addLayout(row)
+
+    @staticmethod
+    def leer() -> str:
+        try:
+            with open(os.path.join(BASE_DIR, "CHANGELOG.md"), "r", encoding="utf-8") as f:
+                return f.read()
+        except Exception:
+            return ""
 
 
 def _update_label(ctl: UpdateController) -> str:

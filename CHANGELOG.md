@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+### Nuevo
+- **Historial de cambios dentro de la app**: Ajustes › Acerca de › «Ver historial de cambios».
+
 ### Arreglos: sincronización sin pérdidas ni duplicados (PC y Android)
 - **Ningún mensaje se pierde al cerrar la app**: el gateway guarda cada aviso en la bandeja de salida (`outbox.json`)
   *antes* de mandarlo a la ventana. Antes lo intentaba primero y lo guardaba recién al fallar, así que un mensaje que
