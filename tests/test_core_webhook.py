@@ -140,11 +140,12 @@ def test_group_members_and_own_names_do_not_become_contacts(server):
 def test_non_object_json_body_does_not_break(server):
     assert _post(server, "/api/whatsapp/incoming", raw=b"[1, 2, 3]")[0] == 200
     assert _post(server, "/api/app/activate", raw=b"null")[0] == 200
-    assert _post(server, "/api/whatsapp/incoming", raw=b"esto no es json")[0] == 200
+    # JSON roto: 400 (el gateway lo aparta en outbox_rechazados.jsonl en vez de darlo por guardado)
+    assert _post(server, "/api/whatsapp/incoming", raw=b"esto no es json")[0] == 400
 
 
 def test_invalid_utf8_body_does_not_break(server):
-    assert _post(server, "/api/whatsapp/incoming", raw=b"\xff\xfe\x00")[0] == 200
+    assert _post(server, "/api/whatsapp/incoming", raw=b"\xff\xfe\x00")[0] == 400
 
 
 def test_activate_emits_uri_with_default(server, events):

@@ -550,14 +550,23 @@ object Db {
                 })
             } else {
                 val prev = getMessageIn(d, id)
-                d.update("messages", ContentValues().apply {
-                    if (prev?.text != clean) putNull("summary")
-                    put("text", clean); put("media_type", mediaType)
-                    if (mediaPath != null) put("media_path", mediaPath)
-                    if (quotedText != null) put("quoted_text", quotedText)
-                    if (quotedSender != null) put("quoted_sender", quotedSender)
-                    if (mediaRaw != null) put("media_raw", mediaRaw)
-                }, "id = ?", arrayOf(id))
+                // Un reenvío del original (bandeja de salida, reconexión) no deshace un borrado ni una edición
+                val revoked = prev?.mediaType == "revoked"
+                val keepText = revoked || prev?.edited == true
+                val values = ContentValues().apply {
+                    if (!keepText) {
+                        if (prev?.text != clean) putNull("summary")
+                        put("text", clean)
+                    }
+                    if (!revoked) {
+                        put("media_type", mediaType)
+                        if (mediaPath != null) put("media_path", mediaPath)
+                        if (quotedText != null) put("quoted_text", quotedText)
+                        if (quotedSender != null) put("quoted_sender", quotedSender)
+                        if (mediaRaw != null) put("media_raw", mediaRaw)
+                    }
+                }
+                if (values.size() > 0) d.update("messages", values, "id = ?", arrayOf(id))
             }
             val increment = if (isNew && !fromMe && !read && com.advancedwhatsapp.app.AppState.let { !(it.inForeground && it.activeChat == chat) }) 1 else 0
             d.execSQL(
@@ -678,8 +687,10 @@ object Db {
             ensureChat(d, chat, null)
         } else {
             d.update("messages", ContentValues().apply {
-                m.s("media_raw")?.let { put("media_raw", it) }
-                if (prev.mediaPath == null) m.s("media_path")?.let { put("media_path", it) }
+                if (prev.mediaType != "revoked") {
+                    m.s("media_raw")?.let { put("media_raw", it) }
+                    if (prev.mediaPath == null) m.s("media_path")?.let { put("media_path", it) }
+                }
                 if (prev.fromMe && (rank[status] ?: 1) > (rank[prev.status] ?: 1)) put("status", status)
             }.also { if (it.size() == 0) return true }, "id = ?", arrayOf(id))
         }

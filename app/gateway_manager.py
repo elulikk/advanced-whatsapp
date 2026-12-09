@@ -17,6 +17,42 @@ from app.config import (
 _http = requests.Session()
 _http.headers[TOKEN_HEADER] = get_gateway_token()
 
+# Envíos que fallaron sin saber si salieron (timeout, gateway reiniciándose): si se reintenta el MISMO mensaje
+# al mismo chat se reusa su id, y el gateway (o WhatsApp) no lo manda dos veces.
+_failed_send_ids: Dict[str, tuple] = {}   # huella del envío -> (message_id, epoch)
+_failed_send_lock = threading.Lock()
+_FAILED_SEND_TTL = 30 * 60
+
+
+def _new_message_id() -> str:
+    """Id con el formato de WhatsApp Web (3EB0 + hex), elegido por la app para que el envío sea idempotente."""
+    import secrets
+    return "3EB0" + secrets.token_hex(9).upper()
+
+
+def _send_fingerprint(payload: Dict[str, Any]) -> str:
+    import hashlib
+    import json
+    clean = {k: v for k, v in payload.items() if k != "message_id"}
+    return hashlib.sha1(json.dumps(clean, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+
+
+def _message_id_for(fp: str) -> str:
+    now = time.time()
+    with _failed_send_lock:
+        for k in [k for k, (_, ts) in _failed_send_ids.items() if now - ts > _FAILED_SEND_TTL]:
+            _failed_send_ids.pop(k, None)
+        prev = _failed_send_ids.get(fp)
+    return prev[0] if prev else _new_message_id()
+
+
+def _remember_send(fp: str, message_id: str, ok: bool) -> None:
+    with _failed_send_lock:
+        if ok:
+            _failed_send_ids.pop(fp, None)
+        else:
+            _failed_send_ids[fp] = (message_id, time.time())
+
 RUNTIME_GATEWAY_DIR = os.path.join(DATA_DIR, "gateway")
 
 
@@ -414,12 +450,35 @@ class GatewayManager:
                 if repeat:
                     payload["repeat"] = repeat
                 return self._json_call("POST", "message-schedule", payload, timeout=timeout)
-            r = _http.post(f"{GATEWAY_URL}/send", json=payload, timeout=timeout)
-            if r.status_code == 200:
-                return r.json()
-            return {"success": False, "error": f"HTTP {r.status_code}: {r.text}"}
         except Exception as e:
             return {"success": False, "error": str(e)}
+        return self._send_idempotent(payload, timeout)
+
+    def _send_idempotent(self, payload: Dict[str, Any], timeout: float) -> Dict[str, Any]:
+        """POST /send con un message_id propio. Un corte de conexión se reintenta una vez solo (mismo id); un
+        timeout no, pero si después se reintenta el mismo mensaje sale con el mismo id y no se duplica."""
+        fp = _send_fingerprint(payload)
+        payload = {**payload, "message_id": _message_id_for(fp)}
+        for attempt in range(2):
+            try:
+                r = _http.post(f"{GATEWAY_URL}/send", json=payload, timeout=timeout)
+            except requests.ConnectionError as e:
+                if attempt == 0:
+                    time.sleep(1.5)
+                    continue
+                _remember_send(fp, payload["message_id"], False)
+                return {"success": False, "error": str(e)}
+            except Exception as e:
+                _remember_send(fp, payload["message_id"], False)
+                return {"success": False, "error": str(e)}
+            if r.status_code == 200:
+                _remember_send(fp, payload["message_id"], True)
+                return r.json()
+            # 5xx: puede haber salido a medias; 4xx/503 (sin conexión, archivo faltante): seguro que no salió
+            surely_not_sent = 400 <= r.status_code < 500 or r.status_code == 503
+            _remember_send(fp, payload["message_id"], surely_not_sent)
+            return {"success": False, "error": f"HTTP {r.status_code}: {r.text}"}
+        return {"success": False, "error": "No se pudo contactar al gateway"}
 
     def start_album(self, to: str, images: int, videos: int = 0) -> Dict[str, Any]:
         """Abre un álbum en WhatsApp: el destinatario ve las fotos/videos que siguen como un solo mensaje.

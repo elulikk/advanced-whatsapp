@@ -484,13 +484,21 @@ def save_message(
                 quoted_text, quoted_sender, timestamp, status, media_raw
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
-                summary = CASE WHEN excluded.text IS messages.text THEN messages.summary ELSE NULL END,
-                text = excluded.text,
-                media_type = excluded.media_type,
-                media_path = COALESCE(excluded.media_path, messages.media_path),
-                quoted_text = COALESCE(excluded.quoted_text, messages.quoted_text),
-                quoted_sender = COALESCE(excluded.quoted_sender, messages.quoted_sender),
-                media_raw = COALESCE(excluded.media_raw, messages.media_raw)
+                summary = CASE WHEN excluded.text IS messages.text OR messages.media_type = 'revoked'
+                                    OR messages.edited = 1 THEN messages.summary ELSE NULL END,
+                -- Un reenvío del original (bandeja de salida, reconexión) no deshace un borrado ni una edición
+                text = CASE WHEN messages.media_type = 'revoked' OR messages.edited = 1
+                            THEN messages.text ELSE excluded.text END,
+                media_type = CASE WHEN messages.media_type = 'revoked' THEN messages.media_type
+                                  ELSE excluded.media_type END,
+                media_path = CASE WHEN messages.media_type = 'revoked' THEN messages.media_path
+                                  ELSE COALESCE(excluded.media_path, messages.media_path) END,
+                quoted_text = CASE WHEN messages.media_type = 'revoked' THEN messages.quoted_text
+                                   ELSE COALESCE(excluded.quoted_text, messages.quoted_text) END,
+                quoted_sender = CASE WHEN messages.media_type = 'revoked' THEN messages.quoted_sender
+                                     ELSE COALESCE(excluded.quoted_sender, messages.quoted_sender) END,
+                media_raw = CASE WHEN messages.media_type = 'revoked' THEN messages.media_raw
+                                 ELSE COALESCE(excluded.media_raw, messages.media_raw) END
         """, (
             msg_id, chat_jid, sender_jid, sender_name, from_me_val, clean_text, media_type, media_path,
             quoted_text, quoted_sender, timestamp, status, media_raw
@@ -647,8 +655,10 @@ def save_sync_batch(chats: List[Dict[str, Any]], contacts: List[Dict[str, Any]],
                     quoted_text, quoted_sender, timestamp, status, media_raw
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
-                    media_raw = COALESCE(excluded.media_raw, messages.media_raw),
-                    media_path = COALESCE(messages.media_path, excluded.media_path),
+                    media_raw = CASE WHEN messages.media_type = 'revoked' THEN messages.media_raw
+                                     ELSE COALESCE(excluded.media_raw, messages.media_raw) END,
+                    media_path = CASE WHEN messages.media_type = 'revoked' THEN messages.media_path
+                                      ELSE COALESCE(messages.media_path, excluded.media_path) END,
                     status = CASE
                         WHEN messages.from_me = 1 AND (CASE excluded.status WHEN 'read' THEN 3 WHEN 'delivered' THEN 2 ELSE 1 END)
                                                      > (CASE messages.status WHEN 'read' THEN 3 WHEN 'delivered' THEN 2 ELSE 1 END)

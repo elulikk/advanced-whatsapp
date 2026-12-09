@@ -1,5 +1,25 @@
 # Changelog
 
+## Sin publicar
+
+### Arreglos: sincronización sin pérdidas ni duplicados (PC y Android)
+- **Ningún mensaje se pierde al cerrar la app**: el gateway guarda cada aviso en la bandeja de salida (`outbox.json`)
+  *antes* de mandarlo a la ventana. Antes lo intentaba primero y lo guardaba recién al fallar, así que un mensaje que
+  llegaba justo mientras se cerraba la app quedaba solo en memoria y se perdía (WhatsApp ya lo daba por entregado).
+- **Nada se descarta sin rastro**: lo que la app rechaza de forma definitiva (o lo más viejo si la bandeja se llena)
+  queda en `~/.magsapp/outbox_rechazados.jsonl` en vez de borrarse.
+- **Cuerpo cortado o JSON roto**: el webhook (PC y Android) respondía «ok» a un aviso incompleto y el mensaje se perdía.
+  Ahora un cuerpo cortado devuelve 500 (el gateway lo reintenta) y un JSON roto 400 (queda en el archivo de rechazados).
+- **Reacciones con la app cerrada**: van por la entrega confiable y llegan al volver; antes se perdían.
+- **Tildes**: si la app no respondía, el «entregado»/«leído» se perdía y el mensaje quedaba con una tilde; ahora se reintenta.
+- **«Esperando este mensaje» del otro lado**: cuando un celular del destinatario no podía descifrar un mensaje tuyo y
+  pedía que se reenviara, el gateway no tenía el contenido. Ahora guarda los últimos mensajes propios para reenviarlos.
+- **Un reenvío no deshace un borrado ni una edición**: si el mensaje original volvía a llegar (reconexión, bandeja de salida)
+  después de «Se eliminó este mensaje» o de una edición, se restauraba el texto viejo. Ahora se respeta el borrado y la edición.
+- **Edición que llega antes que el original**: queda guardada y marcada como editada.
+- **Envíos sin duplicar** (PC): cada mensaje sale con un id propio. Si el envío se corta o tarda demasiado y lo volvés a
+  mandar, sale con el mismo id y no llega dos veces; un corte de conexión con el gateway se reintenta solo una vez.
+
 ## 2026-12-08 — Android 0.6.5 / PC
 
 ### Nuevo

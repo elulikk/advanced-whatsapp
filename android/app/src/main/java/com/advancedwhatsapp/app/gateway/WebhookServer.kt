@@ -96,7 +96,19 @@ class WebhookServer {
             if (n < 0) break
             read += n
         }
-        val data = runCatching { JSONObject(String(buf, 0, read)) }.getOrDefault(JSONObject())
+        // Cuerpo cortado a la mitad: 500 para que el gateway lo reintente (antes se tomaba como JSON vacío,
+        // se respondía 200 y el mensaje se perdía). JSON roto: 400 y el gateway lo guarda en outbox_rechazados.jsonl.
+        if (read < length) {
+            Log.w(TAG, "Cuerpo incompleto en $path: $read de $length bytes")
+            return 500
+        }
+        val text = String(buf, 0, read, Charsets.UTF_8)
+        val data = if (text.isBlank()) JSONObject() else try {
+            JSONObject(text)
+        } catch (e: Exception) {
+            Log.w(TAG, "JSON inválido en $path: ${text.take(200)}")
+            return 400
+        }
         return try {
             handle(path, data)
         } catch (e: Exception) {
@@ -198,6 +210,8 @@ class WebhookServer {
             status = if (fromMe) "sent" else "delivered", chatName = d.str("chat_name"),
             mediaRaw = d.str("media_raw"), alreadyRead = d.optBoolean("already_read"),
         )
+        // Edición que llegó antes que el original (que vendrá por el historial): queda marcada como editada
+        if (saved && !existed && d.optBoolean("edited")) Db.applyEdit(id, d.optString("text"))
         if (saved) d.optJSONObject("poll")?.let { Db.setPoll(id, it.toString()) }
         if (saved && d.has("link_preview")) LinkPreviews.storeEvent(d)
         val isNew = !existed && !d.optBoolean("edited") && !d.optBoolean("revoked")
