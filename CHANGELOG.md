@@ -1,5 +1,11 @@
 # Changelog
 
+## Sin publicar
+
+### Nuevo
+- **El APK de Android se compila y se publica solo** (GitHub Actions) cada vez que llega a `main` un cambio de la app de
+  Android o del gateway, así el botón «Actualizar Advanced WhatsApp» del celular siempre encuentra la versión nueva.
+
 ## 2026-12-08 — Android 0.6.5 / PC
 
 ### Nuevo

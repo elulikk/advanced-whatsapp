@@ -1,0 +1,129 @@
+# Compila y publica el APK de Android solo, para que el botón «Actualizar Advanced WhatsApp» del celular lo encuentre.
+# En la PC alcanza con traer los cambios de GitHub; en el celular hay que compilar, y eso lo hace este workflow:
+#   - cada vez que llega a main un cambio de android/ o del gateway (que viaja adentro del APK),
+#   - o a mano desde la pestaña Actions («Run workflow»).
+# Firma con la misma clave que el APK instalado (secreto ANDROID_DEBUG_KEYSTORE_B64), sube la versión si la actual
+# ya está publicada, crea el release android-v<versión> con el APK y su .sha256, y deja el número nuevo en main.
+name: Android · compilar y publicar
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "!android/**/*.md"
+      - "!android/**/*.bat"
+      - "gateway/server.js"
+      - "gateway/extras.js"
+      - "gateway/package.json"
+      - "gateway/package-lock.json"
+  workflow_dispatch:
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  NODEJS_MOBILE: v18.20.4
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Clave de firma (la misma del APK instalado)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Falta el secreto ANDROID_DEBUG_KEYSTORE_B64: sin la clave, el APK no podría actualizar el instalado."
+            exit 1
+          fi
+          mkdir -p ~/.android
+          echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+
+      - name: nodejs-mobile (libnode)
+        id: libnode-cache
+        uses: actions/cache@v4
+        with:
+          path: android/app/libnode
+          key: libnode-${{ env.NODEJS_MOBILE }}
+
+      - name: Bajar nodejs-mobile
+        if: steps.libnode-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o /tmp/nm.zip "https://github.com/nodejs-mobile/nodejs-mobile/releases/download/${NODEJS_MOBILE}/nodejs-mobile-${NODEJS_MOBILE}-android.zip"
+          mkdir -p /tmp/nm && unzip -q /tmp/nm.zip -d /tmp/nm
+          base="$(dirname "$(dirname "$(find /tmp/nm -type d -path '*/bin/arm64-v8a' | head -1)")")"
+          mkdir -p android/app/libnode/bin
+          cp -r "$base/bin/arm64-v8a" "$base/bin/x86_64" android/app/libnode/bin/
+          cp -r "$base/include" android/app/libnode/
+
+      - name: Versión
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          read -r name code < <(python3 tools/android_ci.py version)
+          prev="$(git tag --list 'android-v*' --sort=-v:refname | head -1)"
+          if gh release view "android-v$name" >/dev/null 2>&1; then
+            read -r name code < <(python3 tools/android_ci.py subir)
+            echo "bumped=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "bumped=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
+          echo "Versión a publicar: $name ($code), anterior: ${prev:-ninguna}"
+
+      - name: Compilar el APK
+        working-directory: android
+        run: bash gradlew assembleRelease --no-daemon --console=plain
+
+      - name: Publicar el release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.ver.outputs.name }}
+          PREV: ${{ steps.ver.outputs.prev }}
+        run: |
+          mkdir -p dist
+          apk="dist/AdvancedWhatsapp-Android-$V.apk"
+          cp android/app/build/outputs/apk/release/app-arm64-v8a-release.apk "$apk"
+          (cd dist && sha256sum "AdvancedWhatsapp-Android-$V.apk" > "AdvancedWhatsapp-Android-$V.apk.sha256")
+          python3 tools/android_ci.py notas --desde "$PREV" --version "$V" > dist/notas.md
+          cat dist/notas.md
+          gh release create "android-v$V" "$apk" "$apk.sha256" --target "$GITHUB_SHA" \
+            --title "Advanced WhatsApp $V (Android)" --notes-file dist/notas.md
+
+      - name: Dejar la versión nueva en main
+        if: steps.ver.outputs.bumped == 'true'
+        env:
+          V: ${{ steps.ver.outputs.name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android/app/build.gradle.kts
+          git commit -m "Android $V publicada [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          echo "::warning::El release salió, pero no se pudo dejar la versión $V en main: subila a mano en build.gradle.kts."

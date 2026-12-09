@@ -63,7 +63,11 @@ python tools/build_portable.py               # dist/AdvancedWhatsapp-<APP_VERSIO
 python tools/build_portable.py --instalador  # además el Setup .exe con Inno Setup
 ```
 
-La versión sale de `APP_VERSION` en `app/config.py` (subirla antes de armar). Usa `build/venv` aparte; `build/` y `dist/` están en `.gitignore`.
+**APK de Android:** lo compila y publica solo GitHub Actions (`.github/workflows/android.yml`) cada vez que llega a `main`
+un cambio de `android/` o del gateway (o a mano con «Run workflow»): sube el parche si la versión ya estaba publicada, firma con
+el secreto `ANDROID_DEBUG_KEYSTORE_B64` (la `debug.keystore` de la PC) y crea el release `android-v<versión>` que busca el celu.
+
+La versión de la PC sale de `APP_VERSION` en `app/config.py` (subirla antes de armar). Usa `build/venv` aparte; `build/` y `dist/` están en `.gitignore`.
 
 ## Datos (`~/.magsapp`)
 
