@@ -305,12 +305,24 @@ python tools/publicar_release.py android --publicar
 
 Antes hay que subir la versión (`APP_VERSION` / `versionCode` y `versionName`) y tener `gh auth login`.
 
-**PC** (`app/updater.py` lógica pura + `app/ui/update_ui.py`): `UpdateController` busca 20 s después de abrir y cada 12 h en un
+**PC desde la carpeta del proyecto (git), estilo ERIK** (`app/actualizador.py` + `app/ui/dialogo_actualizar.py`, calcados del
+actualizador de ERIK): `UpdateController` busca al minuto y cada 3 h (`git fetch` de `main`); si hay algo se prende la barra de
+arriba («Actualizar Advanced WhatsApp») y el botón abre la ventana con las novedades (puntos nuevos del `CHANGELOG.md` + títulos de
+commits). «Actualizar ahora» corre en un hilo con barra y pasos: baja (`git archive` de `origin/main` a una copia en TEMP) → instala
+dependencias solo si cambió `requirements.txt` (si hay que reemplazar una librería cargada, va por emergencia) → revisa que la copia
+arranque (compileall + importar los módulos principales con `QT_QPA_PLATFORM=offscreen` y `~` apuntando a una carpeta de prueba, y
+`node --check gateway/server.js`) → recién ahí `git merge --ff-only` (en `main` con archivos tocados a mano: `git stash` + `reset`;
+en otra rama o con commits propios no pisa nada) → reinicia (`pythonw main.py --esperar-pid=<pid>` y `QApplication.exit`; un reloj
+de 25 s mata el proceso si el cierre se traba). Se puede cancelar hasta el último paso; si algo falla queda como estaba y ofrece
+`ACTUALIZAR_ADVANCEDWHATSAPP.bat /esperar` (espera a que se libere el puerto 5015, `git fetch` + fast-forward, pip si cambió y
+reabre). Si la carpeta ya tiene otro commit que el que arrancó (`leer_head` al importar), avisa «falta reiniciar».
+
+**PC empaquetada** (`app/updater.py` lógica pura + `app/ui/update_ui.py`): `UpdateController` busca al minuto de abrir y cada 3 h en un
 hilo; la casilla «Buscar actualizaciones automáticamente» (`auto_update`, activada) y el botón están en Ajustes > Acerca de, junto
 a las notas. Aparece una barra fina arriba («Hay una versión nueva: 1.1.0 · Ver novedades · Actualizar») y una notificación por
 versión. En la versión empaquetada (`FROZEN`) «Actualizar» baja el Setup a `~/.magsapp/updates/` (verifica tamaño y SHA-256 si
 hay `.sha256`), cierra la app y el gateway y lanza el instalador con `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`; el `[Run]` de
-`instalador.iss` (`skipifnotsilent`) reabre la app al terminar. En desarrollo solo avisa y abre la página del release.
+`instalador.iss` (`skipifnotsilent`) reabre la app al terminar.
 
 **Android** (`data/Updater.kt`, `ui/UpdateSettings.kt`): `App` busca 30 s después de abrir y cada 12 h mientras viva el proceso
 (el servicio en primer plano lo mantiene) y avisa con una notificación (canal «Actualizaciones»). «Actualizar» baja el APK a

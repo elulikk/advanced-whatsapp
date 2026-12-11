@@ -3,6 +3,12 @@
 ## Sin publicar
 
 ### Nuevo
+- **«Actualizar Advanced WhatsApp» igual que ERIK** (PC): busca sola al minuto de abrir y cada 3 h; el botón abre una ventana
+  con lo que trae la versión nueva (las novedades del changelog y los cambios) y «Actualizar ahora» la baja con barra de
+  progreso y sus pasos (bajar, dependencias, revisar que arranque, instalar, reiniciar) **sin cortar la app**: prepara una
+  copia aparte, instala dependencias solo si cambiaron, prueba que la copia arranque (y que el gateway compile) y recién ahí
+  toca la carpeta; después se reinicia sola en unos segundos. Se puede cancelar hasta el último paso y, si algo falla, queda
+  como estaba y ofrece el actualizador de emergencia `ACTUALIZAR_ADVANCEDWHATSAPP.bat`. Si ya se bajó y falta reiniciar, lo avisa.
 - **El APK de Android se compila y se publica solo** (GitHub Actions) cada vez que llega a `main` un cambio de la app de
   Android o del gateway, así el botón «Actualizar Advanced WhatsApp» del celular siempre encuentra la versión nueva.
 

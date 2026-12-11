@@ -225,6 +225,8 @@ class MainWindow(QMainWindow):
 
     def _on_update_found(self, info):
         """Una notificación por versión nueva (el aviso fino de arriba queda hasta que se descarte)."""
+        if not getattr(info, "hay_nueva", True):   # ya bajada, falta reiniciar: alcanza con el aviso de arriba
+            return
         if get_setting("update_notified", "") == info.version:
             return
         set_setting("update_notified", info.version)
@@ -238,7 +240,7 @@ class MainWindow(QMainWindow):
         self._presence_timer.start()
         QTimer.singleShot(4000, self.status_panel.refresh_contacts_badge)
         self.update_controller.update_found.connect(self._on_update_found)
-        self.update_controller.start()   # busca versiones nuevas con demora y cada 12 h
+        self.update_controller.start()   # busca versiones nuevas al minuto y cada 3 h
 
     @staticmethod
     def _background_housekeeping():
