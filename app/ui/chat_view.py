@@ -49,7 +49,7 @@ from app.ai.reply_polisher import CONTEXT_MESSAGES, MODES, DEFAULT_MODE
 from app.media_service import (
     media_signals, request_media, request_transcript, request_image_read, is_pending, get_error, unavailable_reason
 )
-from app import link_preview, audio_queue, thumb_cache
+from app import drafts, link_preview, audio_queue, thumb_cache
 from app.albums import group_albums
 from app.ui.chat_list import AvatarWidget, format_hour, format_day_label, resolve_display_name
 from app.ui.theme import C, HEADER_H, R_MD, R_LG, R_SM
@@ -376,6 +376,7 @@ class ChatViewPanel(QWidget):
     _dictation_done = Signal(str, str, str)    # jid, texto dictado, aviso (error o IA no disponible)
     _scheduled_counts_ready = Signal(dict)     # jid -> mensajes programados pendientes
     scheduled_total_changed = Signal(int)
+    draft_changed = Signal(str)                # cambió el borrador guardado de un chat (jid), para la lista
     chat_lock_changed = Signal(str)            # se puso o se sacó la contraseña de un chat desde su menú (jid)
     _att_result = Signal(int, dict)            # índice del adjunto, respuesta del gateway
     _att_finished = Signal()
@@ -395,7 +396,11 @@ class ChatViewPanel(QWidget):
         self._att_sending = False        # envío de adjuntos en curso (hilo aparte)
         self._albums: dict = {}          # álbumes del chat dibujado: id de la primera foto -> fotos
         self._att_state = None           # estado del envío: paths, índice, progreso simulado
-        self._drafts: dict = {}          # jid -> texto sin enviar
+        self._drafts = drafts.store()    # jid -> texto sin enviar (se guarda en disco: sobrevive a cerrar la app)
+        self._draft_timer = QTimer(self)  # guarda lo que se escribe 1 s después de la última tecla
+        self._draft_timer.setSingleShot(True)
+        self._draft_timer.setInterval(1000)
+        self._draft_timer.timeout.connect(self.flush_draft)
         self._messages_limit = 40
         self.gateway = GatewayManager.get_instance()
 
@@ -896,6 +901,7 @@ class ChatViewPanel(QWidget):
                                            accept_media=True, radius=btn // 2, line_height=btn)
         self.input_text.send_requested.connect(self._send_message)
         self.input_text.has_text_changed.connect(self._on_composer_text_changed)
+        self.input_text.textChanged.connect(self._draft_timer.start)
         self.input_text.image_pasted.connect(self._attach_pasted_image)
         self.input_text.files_pasted.connect(self._attach_pasted_files)
         self.input_text.installEventFilter(self)
@@ -1053,8 +1059,19 @@ class ChatViewPanel(QWidget):
     def _on_composer_text_changed(self, has_text: bool):
         self._update_action_button()
 
+    def flush_draft(self):
+        """Guarda ya el borrador del chat abierto (sin esperar al temporizador)."""
+        self._draft_timer.stop()
+        if self.current_chat and self.current_chat.get("jid"):
+            self._drafts[self.current_chat["jid"]] = self.input_text.toPlainText()
+
     def show_empty_state(self):
         self._cancel_voice()
+        prev_jid = (self.current_chat or {}).get("jid")
+        self.flush_draft()
+        self._drafts.active_jid = None
+        if prev_jid:
+            self.draft_changed.emit(prev_jid)
         self.current_chat = None
         self._set_schedule(None)
         self._cancel_reply()
@@ -1070,6 +1087,7 @@ class ChatViewPanel(QWidget):
         if self._recorder.active and prev_jid != chat_data.get("jid"):
             self._resolve_voice_before_leaving()
         if prev_jid:
+            self._draft_timer.stop()
             self._drafts[prev_jid] = self.input_text.toPlainText()
             self._save_polish_state(prev_jid)
         if prev_jid != chat_data.get("jid"):
@@ -1078,6 +1096,11 @@ class ChatViewPanel(QWidget):
             self.input_text.moveCursor(QTextCursor.End)
             self._schedule_at = None   # la hora elegida es para ese chat: no viaja al siguiente
         self.current_chat = chat_data
+        self._drafts.active_jid = chat_data.get("jid")
+        if prev_jid != chat_data.get("jid"):
+            for jid in (prev_jid, chat_data.get("jid")):   # la lista muestra el borrador del que se deja, no del abierto
+                if jid:
+                    self.draft_changed.emit(jid)
         self._update_schedule_bar()
         if not self._scheduled_loaded:
             self.refresh_scheduled()
@@ -3426,6 +3449,7 @@ class ChatViewPanel(QWidget):
                 self.input_text.moveCursor(QTextCursor.End)
             else:   # se cambió de chat mientras se transcribía: queda en el borrador de ese chat
                 self._drafts[jid] = merge_dictation(self._drafts.get(jid, ""), text)
+                self.draft_changed.emit(jid)
         self._refresh_voice_ui()
         if text and self.input_text.isVisible() and self.current_chat and self.current_chat.get("jid") == jid:
             self.input_text.setFocus()

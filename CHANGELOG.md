@@ -2,6 +2,10 @@
 
 ## Sin publicar
 
+### Nuevo
+- **Borradores que no se pierden** (PC): lo que escribís y no mandás queda guardado por chat aunque cierres la app
+  (`~/.magsapp/borradores.json`), y la lista de chats lo muestra en verde como «Borrador: …», como en WhatsApp.
+
 ### Arreglos: sincronización sin pérdidas ni duplicados (PC y Android)
 - **Ningún mensaje se pierde al cerrar la app**: el gateway guarda cada aviso en la bandeja de salida (`outbox.json`)
   *antes* de mandarlo a la ventana. Antes lo intentaba primero y lo guardaba recién al fallar, así que un mensaje que

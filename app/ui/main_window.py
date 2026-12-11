@@ -312,6 +312,7 @@ class MainWindow(QMainWindow):
         self.chat_view_panel.message_sent.connect(self._on_message_sent)
         self.chat_view_panel.chat_open_requested.connect(self._on_chat_selected)
         self.chat_view_panel.ai_state_changed.connect(self.chat_list_panel.set_ai_state)
+        self.chat_view_panel.draft_changed.connect(self.chat_list_panel.refresh_preview)
         self.chat_view_panel.contact_updated.connect(lambda data: self.chat_list_panel.reload_chats(select_jid=data.get("jid")))
         self.status_panel.unseen_changed.connect(self.nav_rail.set_status_badge)
         self.status_panel.open_chat_requested.connect(lambda jid: self.handle_uri(f"advancedwhatsapp://open?chat={jid}"))
@@ -823,6 +824,7 @@ class MainWindow(QMainWindow):
         self.quit_app()
 
     def closeEvent(self, event):
+        self.chat_view_panel.flush_draft()   # lo escrito y sin enviar queda guardado aunque se cierre ya
         if not self._quitting:
             pending = self.gateway.pending_scheduled_count()
             if get_pref("close_to_tray") and self._hide_to_tray(pending):

@@ -18,7 +18,7 @@ from app.ui.theme import C, HEADER_H, R_LG, unread_badge_qss
 from app.ui.icons import icon, tool_button, pixmap
 from app.ui.effects import HoverFade, mix, overlay, menu_below
 from app import tags as tagdb
-from app import chat_lock, thumb_cache
+from app import chat_lock, drafts, thumb_cache
 from app import organization as org
 from app.ui import lock_dialogs
 from app.ui.tag_widgets import (TagPalettePanel, TagManagerDialog, paint_avatar_tags, tags_tooltip, tag_pixmap,
@@ -371,6 +371,11 @@ class ChatItemWidget(QWidget):
         if locked:
             self.lbl_preview.setText(chat_lock.LOCKED_PREVIEW)
             self.lbl_preview.setStyleSheet(f"font-size: 12px; color: {C['text_3']}; font-style: italic;")
+        elif self.ai_state not in AI_PREVIEW and drafts.store().preview(chat_data.get("jid")):
+            # Lo que quedó escrito sin enviar, como en WhatsApp: se ve antes que el último mensaje
+            self.lbl_preview.setText("Borrador: " + drafts.store().preview(chat_data.get("jid")))
+            self.lbl_preview.setToolTip("Mensaje escrito y sin enviar")
+            self.lbl_preview.setStyleSheet(f"font-size: 12px; color: {C['accent_hi']};")
         elif self.ai_state not in AI_PREVIEW and chat_data.get("needs_reply"):
             self.lbl_preview.setText("↩ " + _preview_text(chat_data))
             self.lbl_preview.setToolTip("Te hicieron una pregunta o pedido y todavía no respondiste")
@@ -1053,6 +1058,12 @@ class ChatListPanel(QWidget):
             if isinstance(chat_data, dict):
                 chat_data["avatar_path"] = avatar_path
                 item.setData(Qt.UserRole, chat_data)
+
+    def refresh_preview(self, jid: str):
+        """Vuelve a dibujar la vista previa de un chat (p. ej. cambió su borrador) sin recargar la lista."""
+        entry = self._chat_items.get(jid)
+        if entry:
+            entry[1].update_info({})
 
     def update_chat_in_place(self, chat_data: dict):
         """Actualiza vista previa y badge de un chat existente."""
