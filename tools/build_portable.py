@@ -164,6 +164,7 @@ def pyinstaller(py: str):
             "--name", "AdvancedWhatsapp", "--icon", os.path.join(ROOT, "assets", "advancedwhatsapp.ico"),
             "--distpath", DIST, "--workpath", os.path.join(BUILD, "work"), "--specpath", BUILD,
             "--add-data", f"{os.path.join(ROOT, 'assets')}{sep}assets",
+            "--add-data", f"{os.path.join(ROOT, 'CHANGELOG.md')}{sep}.",
             "--add-data", f"{os.path.join(STAGING, 'gateway')}{sep}gateway",
             "--add-data", f"{os.path.join(STAGING, 'runtime')}{sep}runtime",
             "--collect-submodules", "app"]

@@ -127,6 +127,21 @@ const logger = pino({ level: 'error' }, { write: (s) => writeLog('[Baileys-int]'
 const sentBotMessageIds = new Set();
 const downloadedAvatars = new Set();
 
+// Contenido de los mensajes propios recientes, para getMessage de Baileys: cuando un celular del destinatario
+// (o de un grupo) no pudo descifrar lo que mandamos, pide un reenvío. Antes getMessage devolvía siempre
+// undefined y ese reenvío fallaba: del otro lado quedaba «Esperando este mensaje» para siempre.
+const recentOwnMessages = new Map();   // id -> proto del mensaje
+const RECENT_OWN_MAX = 1500;
+function rememberOwnMessage(msg) {
+    try {
+        const id = msg?.key?.id;
+        if (!id || !msg.message || !msg.key.fromMe) return;
+        recentOwnMessages.delete(id);
+        recentOwnMessages.set(id, msg.message);
+        if (recentOwnMessages.size > RECENT_OWN_MAX) recentOwnMessages.delete(recentOwnMessages.keys().next().value);
+    } catch (_) {}
+}
+
 // ─── ALMACÉN DE CONTACTOS E IDENTIDADES LID <-> TELÉFONO ─────────────────────
 const LID_MAP_FILE = path.join(USER_DATA_DIR, 'lid_phone_map.json');
 const LEGACY_LID_MAP_FILE = path.join(AUTH_DIR, 'lid_phone_map.json');
@@ -740,22 +755,57 @@ async function postToPython(url, payload, attempts = 3, info = {}) {
     return false;
 }
 
-function enqueueOutbox(url, payload) {
-    outbox.push({ url, payload });
-    if (outbox.length > OUTBOX_MAX) outbox.splice(0, outbox.length - OUTBOX_MAX);
+// Lo que la app rechazó de forma definitiva no se tira sin rastro: queda en outbox_rechazados.jsonl (una línea por aviso)
+const OUTBOX_REJECTED_FILE = path.join(USER_DATA_DIR, 'outbox_rechazados.jsonl');
+const OUTBOX_REJECTED_MAX_BYTES = 20 * 1024 * 1024;
+function keepRejected(item, reason) {
+    try {
+        let st = null;
+        try { st = fs.statSync(OUTBOX_REJECTED_FILE); } catch (_) {}
+        if (st && st.size > OUTBOX_REJECTED_MAX_BYTES) fs.renameSync(OUTBOX_REJECTED_FILE, `${OUTBOX_REJECTED_FILE}.1`);
+        fs.appendFileSync(OUTBOX_REJECTED_FILE,
+            JSON.stringify({ at: Math.floor(Date.now() / 1000), reason, url: item.url, payload: item.payload }) + String.fromCharCode(10), 'utf-8');
+    } catch (e) {
+        console.error('[Outbox] No se pudo guardar el aviso rechazado:', e.message);
+    }
+}
+
+// Guardado diferido tras entregar: si el gateway se cae antes, a lo sumo se reenvía algo que la app ya tiene
+// (el guardado es idempotente por id). Lo que importa, que lo pendiente esté en disco, se escribe al encolar.
+let outboxSaveTimer = null;
+function saveOutboxSoon() {
+    if (outboxSaveTimer) return;
+    outboxSaveTimer = setTimeout(() => { outboxSaveTimer = null; saveOutbox(); }, 2000);
+}
+
+// Entrega en orden y con escritura previa: el aviso se guarda en outbox.json ANTES de intentar mandarlo.
+// Antes se probaba primero (hasta ~3 s, o 90 s con la ventana colgada) y recién al fallar se guardaba: si la
+// app se cerraba en ese lapso, /shutdown apagaba el gateway con el mensaje solo en memoria y WhatsApp ya lo
+// había dado por entregado, así que se perdía para siempre.
+async function deliverReliably(url, payload) {
+    const item = { url, payload };
+    enqueueOutboxItem(item);
+    await flushOutbox();
+    // Si ya había otra entrega en curso, se espera a que llegue el turno de este aviso (así los lotes de
+    // historial salen de a uno y no se amontonan en el archivo)
+    while (outboxFlushing && outbox.includes(item)) await new Promise(r => setTimeout(r, 100));
+    return !outbox.includes(item);
+}
+
+function enqueueOutboxItem(item) {
+    outbox.push(item);
+    if (outbox.length > OUTBOX_MAX) {
+        const extra = outbox.splice(0, outbox.length - OUTBOX_MAX);
+        for (const it of extra) keepRejected(it, 'bandeja llena');
+        console.error(`[Outbox] Bandeja llena: ${extra.length} avisos viejos pasaron a outbox_rechazados.jsonl.`);
+    }
     saveOutbox();
 }
 
-// Entrega en orden: si ya hay pendientes, lo nuevo va detrás para no desordenar la conversación
-async function deliverReliably(url, payload) {
-    if (outbox.length) {
-        enqueueOutbox(url, payload);
-        flushOutbox();
-        return false;
-    }
-    const ok = await postToPython(url, payload, 3);
-    if (!ok) enqueueOutbox(url, payload);
-    return ok;
+let outboxRetryTimer = null;
+function scheduleOutboxRetry(ms) {
+    if (outboxRetryTimer) return;
+    outboxRetryTimer = setTimeout(() => { outboxRetryTimer = null; flushOutbox(); }, ms);
 }
 
 async function flushOutbox() {
@@ -767,26 +817,29 @@ async function flushOutbox() {
             const item = outbox[0];
             const info = {};
             if (!(await postToPython(item.url, item.payload, 1, info))) {
-                // La app respondió con error: si es un rechazo definitivo (o se repite demasiado) se descarta
+                // La app respondió con error: si es un rechazo definitivo (o se repite demasiado) se aparta
                 // ese aviso; si no, bloquearía para siempre todo lo que viene detrás. Sin respuesta = se espera.
                 const st = info.httpStatus;
                 if (st > 0 && st !== 401) {
                     item.rejects = (item.rejects || 0) + 1;
                     if ([400, 404, 413, 422].includes(st) || item.rejects >= OUTBOX_MAX_REJECTS) {
-                        console.error(`[Outbox] Se descarta un aviso para ${item.url.split('/').pop()} (la app respondió HTTP ${st}, intento ${item.rejects}).`);
+                        console.error(`[Outbox] Se aparta un aviso para ${item.url.split('/').pop()} (la app respondió HTTP ${st}, intento ${item.rejects}): queda en outbox_rechazados.jsonl.`);
+                        keepRejected(item, `HTTP ${st}`);
                         outbox.shift();
                         saveOutbox();
                         continue;
                     }
                 }
+                // Primeros fallos: reintento rápido (la ventana puede estar ocupada un instante); después, cada 10 s
+                item.fails = (item.fails || 0) + 1;
+                if (item.fails <= 3) scheduleOutboxRetry(800 * item.fails);
                 break;
             }
             outbox.shift();
             sent++;
-            if (sent % 25 === 0) saveOutbox();
+            saveOutboxSoon();
         }
-        saveOutbox();
-        if (sent) console.log(`[Outbox] ${sent} entregas pendientes enviadas a la app (${outbox.length} restantes).`);
+        if (sent && (sent > 1 || outbox.length)) console.log(`[Outbox] ${sent} entregas enviadas a la app (${outbox.length} restantes).`);
     } finally {
         outboxFlushing = false;
     }
@@ -824,13 +877,30 @@ function ackToStatus(s) {
 }
 
 // Avisa a Python el nuevo estado de un mensaje propio (solo sube: Python ignora retrocesos)
+// Si la app no responde, el último estado de cada mensaje queda pendiente y se reintenta (antes se perdía y el
+// mensaje quedaba con una sola tilde). No va a la bandeja de disco: son muchos y el historial los corrige igual.
+const pendingStatuses = new Map();   // message_id -> estado más alto sin entregar
+const STATUS_RANK = { sent: 1, delivered: 2, read: 3 };
 function reportMessageStatus(messageId, status) {
     fetch(PYTHON_STATUS_URL, {
         method: 'POST',
         headers: AUTH_HEADERS,
-        body: JSON.stringify({ message_id: messageId, status })
-    }).catch(err => console.error('[Baileys] Error reportando estado:', err.message));
+        body: JSON.stringify({ message_id: messageId, status }),
+        signal: AbortSignal.timeout(15000)
+    }).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); }).catch(() => {
+        const prev = pendingStatuses.get(messageId);
+        if (!prev || STATUS_RANK[status] > STATUS_RANK[prev]) pendingStatuses.set(messageId, status);
+        if (pendingStatuses.size > 3000) pendingStatuses.delete(pendingStatuses.keys().next().value);
+    });
 }
+setInterval(() => {
+    if (!pendingStatuses.size || outbox.length) return;   // con la app caída se espera
+    const batch = [...pendingStatuses.entries()].slice(0, 200);
+    for (const [id, st] of batch) {
+        pendingStatuses.delete(id);
+        reportMessageStatus(id, st);
+    }
+}, 15000);
 
 // Lecturas hechas en otro dispositivo (celular): se juntan unos instantes y van en un solo aviso.
 // Van por la entrega confiable (con bandeja de salida): si se perdieran, los chats quedarían "sin leer".
@@ -1025,7 +1095,7 @@ async function initWhatsApp() {
             markOnlineOnConnect: false,
             generateHighQualityLinkPreview: true,
             msgRetryCounterCache,
-            getMessage: async () => undefined
+            getMessage: async (key) => (key?.id && recentOwnMessages.get(key.id)) || undefined
         });
 
         sock.ev.on('creds.update', saveCreds);
@@ -1289,16 +1359,14 @@ async function initWhatsApp() {
                     const reactor = rk.fromMe ? 'me' : (rk.participant || (isGroup ? '' : key.remoteJid));
                     if (!reactor) continue;
                     const tsMs = Number(r.reaction?.senderTimestampMs || 0);
-                    fetch(PYTHON_REACTION_URL, {
-                        method: 'POST',
-                        headers: AUTH_HEADERS,
-                        body: JSON.stringify({
-                            message_id: key.id,
-                            chat_jid: key.remoteJid,
-                            reactor_jid: reactor,
-                            emoji: r.reaction?.text || '',
-                            timestamp: tsMs ? Math.floor(tsMs / 1000) : Math.floor(Date.now() / 1000)
-                        })
+                    // Por la entrega confiable: con la app cerrada o colgada la reacción espera en la bandeja
+                    // (y sale después del mensaje al que apunta, por el orden de la bandeja)
+                    deliverReliably(PYTHON_REACTION_URL, {
+                        message_id: key.id,
+                        chat_jid: key.remoteJid,
+                        reactor_jid: reactor,
+                        emoji: r.reaction?.text || '',
+                        timestamp: tsMs ? Math.floor(tsMs / 1000) : Math.floor(Date.now() / 1000)
                     }).catch(err => console.error('[Baileys] Error enviando reacción:', err.message));
                 } catch (e) {
                     console.error('[Baileys] Error procesando reacción:', e);
@@ -1396,6 +1464,7 @@ async function initWhatsApp() {
                     continue;
                 }
                 if (!isChatJid(msg.key.remoteJid)) continue;
+                rememberOwnMessage(msg);
                 rememberGroupSender(msg);
                 // Voto de una encuesta: se descifra y se avisa a la app con el conteo nuevo (no es un mensaje)
                 if (extras.onPollVote(msg)) continue;
@@ -2868,6 +2937,7 @@ async function sendWhatsApp(body, extraOpts = {}) {
     // external: lo manda otro programa (tools/enviar.py), no la ventana. No se marca como propio del bot para que
     // messages.upsert lo entregue a la app como cualquier mensaje enviado desde el celular y aparezca en el chat.
     if (result?.key?.id && !external) rememberBotMessage(result.key.id);
+    rememberOwnMessage(result);
     return result;
 }
 
@@ -2892,6 +2962,7 @@ app.post('/album', async (req, res) => {
         });
         if (!result?.key?.id) return res.status(500).json({ error: 'WhatsApp no devolvió la clave del álbum.' });
         rememberBotMessage(result.key.id);
+        rememberOwnMessage(result);
         res.json({ success: true, album_key: { remoteJid: result.key.remoteJid || jid, id: result.key.id } });
     } catch (e) {
         console.error('[Baileys] Error abriendo álbum:', e);
@@ -2899,9 +2970,30 @@ app.post('/album', async (req, res) => {
     }
 });
 
+// Envío idempotente: la app puede mandar su propio message_id. Si la respuesta se le perdió (timeout, gateway
+// ocupado) y reintenta con el mismo id, no sale un segundo mensaje: se devuelve el resultado del primero (o se
+// espera al que sigue en curso). Un envío que falló se olvida para que el reintento lo mande de verdad.
+const sendsById = new Map();   // message_id -> { promise, at }
+const CLIENT_MSG_ID_RE = /^[0-9A-F]{16,40}$/;
+function sendOnce(body) {
+    const cid = typeof body.message_id === 'string' && CLIENT_MSG_ID_RE.test(body.message_id) ? body.message_id : null;
+    if (!cid) return sendWhatsApp(body);
+    const known = sendsById.get(cid);
+    if (known) return known.promise;
+    const promise = sendWhatsApp(body, { messageId: cid });
+    sendsById.set(cid, { promise, at: Date.now() });
+    promise.catch(() => sendsById.delete(cid));
+    const limit = Date.now() - 30 * 60 * 1000;
+    for (const [id, v] of sendsById) {
+        if (sendsById.size <= 500 && v.at >= limit) break;
+        sendsById.delete(id);
+    }
+    return promise;
+}
+
 app.post('/send', async (req, res) => {
     try {
-        const result = await sendWhatsApp(req.body || {});
+        const result = await sendOnce(req.body || {});
         res.json({ success: true, message_id: result?.key?.id });
     } catch (e) {
         if (!e.httpStatus) console.error('[Baileys] Error enviando mensaje:', e);

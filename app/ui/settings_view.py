@@ -707,6 +707,10 @@ class SettingsPanel(QWidget):
         links.setTextFormat(Qt.RichText)
         links.setOpenExternalLinks(True)
         layout.addWidget(links)
+        btn_news = QPushButton("Ver novedades")
+        btn_news.setCursor(Qt.PointingHandCursor)
+        btn_news.clicked.connect(self._show_changelog)
+        layout.addWidget(btn_news, 0, Qt.AlignLeft)
 
         group = QGroupBox("Datos locales")
         grid = QGridLayout(group)
@@ -732,6 +736,27 @@ class SettingsPanel(QWidget):
         layout.addWidget(self.update_box)
         layout.addStretch()
         return tab
+
+    def _show_changelog(self):
+        """Muestra CHANGELOG.md (novedades de cada versión) en un diálogo, sin salir de la app."""
+        import os
+        from PySide6.QtWidgets import QDialog, QTextBrowser
+        from app.config import BASE_DIR
+        try:
+            with open(os.path.join(BASE_DIR, "CHANGELOG.md"), encoding="utf-8") as f:
+                texto = f.read()
+        except OSError:
+            QDesktopServices.openUrl(QUrl("https://github.com/elulikk/advanced-whatsapp/releases"))
+            return
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Novedades de Advanced WhatsApp")
+        dlg.resize(640, 520)
+        lay = QVBoxLayout(dlg)
+        view = QTextBrowser()
+        view.setOpenExternalLinks(True)
+        view.setMarkdown(texto)
+        lay.addWidget(view)
+        dlg.exec()
 
     # ──────────────────────────────────────────────────────────────────────────
     # MÉTODOS DE SOPORTE Y LÓGICA DE NEGOCIO
