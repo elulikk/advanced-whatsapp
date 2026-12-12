@@ -11,6 +11,8 @@
   como estaba y ofrece el actualizador de emergencia `ACTUALIZAR_ADVANCEDWHATSAPP.bat`. Si ya se bajó y falta reiniciar, lo avisa.
 - **El APK de Android se compila y se publica solo** (GitHub Actions) cada vez que llega a `main` un cambio de la app de
   Android o del gateway, así el botón «Actualizar Advanced WhatsApp» del celular siempre encuentra la versión nueva.
+- **Borradores que no se pierden** (PC): lo que escribís y no mandás queda guardado por chat aunque cierres la app
+  (`~/.magsapp/borradores.json`), y la lista de chats lo muestra en verde como «Borrador: …», como en WhatsApp.
 
 ### Arreglos: sincronización sin pérdidas ni duplicados (PC y Android)
 - **Ningún mensaje se pierde al cerrar la app**: el gateway guarda cada aviso en la bandeja de salida (`outbox.json`)

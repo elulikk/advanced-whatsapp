@@ -5,3 +5,4 @@
 ## Hecho
 - 2026-12-08: «Acerca de» ahora firma Tiniebla Studio (quedaba «Mag Tecnología») y suma links a la página, las novedades y Tiniebla Studio, para que coincida con el resto de las apps.
 - 2026-12-10: botón «Ver novedades» en «Acerca de» que muestra el CHANGELOG dentro de la app (sin depender de internet); el build portable ahora incluye CHANGELOG.md.
+- 2026-12-11: borradores por chat persistentes (sobreviven a cerrar la app o a un corte) y visibles en la lista como «Borrador: …»; antes vivían solo en memoria y no se veía en qué chat había algo a medio escribir.
