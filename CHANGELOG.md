@@ -3,6 +3,9 @@
 ## Sin publicar
 
 ### Nuevo
+- **Editar mensajes enviados** (PC): clic derecho › «Editar» en un mensaje de texto tuyo, o la flecha ↑ con el campo
+  vacío para editar el último, como en WhatsApp. Se cambia para todos y queda marcado como «Editado»; WhatsApp lo
+  permite durante 15 minutos. Nuevo `POST /edit` en el gateway.
 - **Borradores que no se pierden** (PC): lo que escribís y no mandás queda guardado por chat aunque cierres la app
   (`~/.magsapp/borradores.json`), y la lista de chats lo muestra en verde como «Borrador: …», como en WhatsApp.
 

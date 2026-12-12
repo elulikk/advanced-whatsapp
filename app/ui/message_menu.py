@@ -1,9 +1,9 @@
 from typing import List, Optional, Tuple
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QDialog,
-    QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QGraphicsDropShadowEffect
+    QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QGraphicsDropShadowEffect, QPlainTextEdit
 )
-from PySide6.QtCore import Qt, Signal, QPoint, QRectF, QSize
+from PySide6.QtCore import Qt, Signal, QPoint, QRectF, QSize, QEvent
 from PySide6.QtGui import QGuiApplication, QCursor, QPainter, QColor
 
 from app.db import get_chats
@@ -277,3 +277,87 @@ class ForwardDialog(QDialog):
 
     def selected_chats(self) -> List[dict]:
         return list(self._checked.values())
+
+
+EDIT_WINDOW_SECONDS = 15 * 60   # WhatsApp deja editar un mensaje propio durante 15 minutos
+
+
+def can_edit(msg: dict, now: Optional[float] = None) -> bool:
+    """Mensaje de texto propio, no eliminado y enviado hace menos de 15 minutos."""
+    import time
+    if not msg or not msg.get("from_me") or (msg.get("media_type") or "text") != "text":
+        return False
+    if not (msg.get("text") or "").strip():
+        return False
+    return (now if now is not None else time.time()) - (msg.get("timestamp") or 0) < EDIT_WINDOW_SECONDS
+
+
+class EditMessageDialog(QDialog):
+    """Cambia el texto de un mensaje propio. Enter guarda, Shift+Enter agrega un salto de línea, Esc cancela."""
+
+    def __init__(self, text: str, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Editar mensaje")
+        self.resize(440, 220)
+        self.setModal(True)
+        self._original = (text or "").strip()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 14, 16, 14)
+        lay.setSpacing(10)
+        title = QLabel("Editar mensaje")
+        title.setStyleSheet(f"font-size: 15px; font-weight: 600; color: {C['text']};")
+        lay.addWidget(title)
+        hint = QLabel("Se cambia para todos y queda marcado como «Editado». Enter guarda · Shift+Enter, salto de línea.")
+        hint.setObjectName("subtle")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+
+        self.editor = QPlainTextEdit(self._original)
+        self.editor.setStyleSheet(f"""
+            QPlainTextEdit {{ background-color: {C['raised']}; border: 1px solid {C['border']};
+                              border-radius: {R_SM}px; padding: 6px 8px; color: {C['text']}; font-size: 13px; }}
+            QPlainTextEdit:focus {{ border-color: {C['accent']}; }}
+        """)
+        self.editor.installEventFilter(self)
+        self.editor.textChanged.connect(self._update_state)
+        cur = self.editor.textCursor()
+        cur.movePosition(cur.MoveOperation.End)
+        self.editor.setTextCursor(cur)
+        lay.addWidget(self.editor, stretch=1)
+
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addStretch()
+        btn_cancel = QPushButton("Cancelar")
+        btn_cancel.clicked.connect(self.reject)
+        row.addWidget(btn_cancel)
+        self.btn_save = QPushButton("Guardar")
+        self.btn_save.setObjectName("btnSend")
+        self.btn_save.setIcon(icon("check", C["on_accent"], active_color=C["on_accent"]))
+        self.btn_save.clicked.connect(self._try_accept)
+        row.addWidget(self.btn_save)
+        for b in (btn_cancel, self.btn_save):
+            b.setCursor(Qt.PointingHandCursor)
+        lay.addLayout(row)
+        self._update_state()
+        self.editor.setFocus()
+
+    def new_text(self) -> str:
+        return self.editor.toPlainText().strip()
+
+    def _changed(self) -> bool:
+        return bool(self.new_text()) and self.new_text() != self._original
+
+    def _update_state(self):
+        self.btn_save.setEnabled(self._changed())
+
+    def _try_accept(self):
+        if self._changed():
+            self.accept()
+
+    def eventFilter(self, obj, event):
+        if obj is self.editor and event.type() == QEvent.KeyPress \
+                and event.key() in (Qt.Key_Return, Qt.Key_Enter) and not (event.modifiers() & Qt.ShiftModifier):
+            self._try_accept()
+            return True
+        return super().eventFilter(obj, event)

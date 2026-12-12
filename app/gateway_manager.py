@@ -511,6 +511,10 @@ class GatewayManager:
         """Elimina un mensaje propio para todos los participantes."""
         return self._post_simple("delete", {"to": to, "message_id": message_id})
 
+    def edit_message(self, to: str, message_id: str, text: str) -> Dict[str, Any]:
+        """Cambia el texto de un mensaje propio para todos (WhatsApp lo deja durante 15 minutos)."""
+        return self._post_simple("edit", {"to": to, "message_id": message_id, "text": text})
+
     def send_read_receipts(self, chat_jid: str, message_ids) -> None:
         """Avisa a WhatsApp (en segundo plano) que se leyeron estos mensajes recibidos.
         WhatsApp respeta tu ajuste de privacidad: si tienes desactivadas las confirmaciones de lectura, no se envían."""

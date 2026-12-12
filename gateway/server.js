@@ -3058,6 +3058,23 @@ app.post('/delete', async (req, res) => {
     }
 });
 
+// Edita el texto de un mensaje propio para todos (WhatsApp lo permite durante 15 minutos)
+app.post('/edit', async (req, res) => {
+    try {
+        const { to, message_id, text } = req.body || {};
+        const clean = typeof text === 'string' ? text.trim() : '';
+        if (!to || !message_id || !clean) return res.status(400).json({ error: 'Faltan "to", "message_id" o "text"' });
+        if (connectionStatus !== 'connected' || !sock) {
+            return res.status(503).json({ error: 'WhatsApp no está conectado.' });
+        }
+        await sock.sendMessage(to, { text: clean, edit: { remoteJid: to, id: message_id, fromMe: true } });
+        res.json({ success: true });
+    } catch (e) {
+        console.error('[Baileys] Error editando mensaje:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // Fija (o desfija) un mensaje para todos los participantes del chat
 app.post('/pin', async (req, res) => {
     try {
