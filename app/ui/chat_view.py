@@ -2298,6 +2298,10 @@ class ChatViewPanel(QWidget):
         can_copy = bool(self._copyable_text(msg)) or (mt == "image" and has_file)
         actions = [
             ("reply", "reply", "Responder", not revoked),
+        ]
+        if self._private_reply_target(msg):
+            actions.append(("privreply", "reply", "Responder en privado", not revoked))
+        actions += [
             ("copy", "copy", "Copiar", can_copy),
             ("forward", "forward", "Reenviar", mt in FORWARDABLE_TYPES),
         ]
@@ -2336,6 +2340,8 @@ class ChatViewPanel(QWidget):
     def _on_menu_action(self, key: str, msg: dict):
         if key == "reply":
             self._start_reply(msg)
+        elif key == "privreply":
+            self._reply_privately(msg)
         elif key == "copy":
             self._copy_message(msg)
         elif key == "edit":
@@ -2407,8 +2413,12 @@ class ChatViewPanel(QWidget):
     def _start_reply(self, msg: dict):
         self._reply_to = msg
         who = "Tú" if msg.get("from_me") else (msg.get("sender_name") or self._display_name())
+        where = ""
+        if msg.get("_quote_group"):   # respuesta en privado: se aclara de qué grupo viene la cita
+            where = f' <span style="color: {C["text_3"]};">· en {html.escape(msg.get("_quote_group_name") or "el grupo")}</span>'
         self.lbl_reply.setText(
-            f'<b style="color: {C["accent_hi"]};">{html.escape(who)}</b><br>{html.escape(self._quote_snippet(msg)[:140])}')
+            f'<b style="color: {C["accent_hi"]};">{html.escape(who)}</b>{where}'
+            f'<br>{html.escape(self._quote_snippet(msg)[:140])}')
         self.reply_bar.setVisible(True)
         self.input_text.setFocus()
 
@@ -2421,9 +2431,45 @@ class ChatViewPanel(QWidget):
         m = self._reply_to
         if not m:
             return None
+        if m.get("_quote_group"):
+            # Respuesta en privado: la cita apunta al mensaje del grupo (como «Responder en privado» de WhatsApp)
+            return {"message_id": m["id"], "from_me": False, "participant": m.get("sender_jid"),
+                    "remote_jid": m["_quote_group"], "text": self._quote_snippet(m)}
         group = bool(self.current_chat and self.current_chat.get("is_group"))
         return {"message_id": m["id"], "from_me": bool(m.get("from_me")),
                 "participant": m.get("sender_jid") if group else None, "text": self._quote_snippet(m)}
+
+    def _private_reply_target(self, msg: dict) -> str:
+        """JID del chat individual del autor de un mensaje de grupo ajeno ('' si no corresponde)."""
+        if not self.current_chat or not self.current_chat.get("is_group") or msg.get("from_me"):
+            return ""
+        sender = (msg.get("sender_jid") or "").strip()
+        if not sender or sender == "me" or "@" not in sender or sender.endswith("@g.us"):
+            return ""
+        base = sender.split("@")[0].split(":")[0]
+        if sender.endswith("@s.whatsapp.net"):
+            return f"{base}@s.whatsapp.net"
+        # Autor con identidad LID: si se conoce su teléfono y no hay chat LID propio, se usa el chat del teléfono
+        phone = resolve_phone({"jid": sender})
+        if phone and not get_chat(sender):
+            return f"{phone}@s.whatsapp.net"
+        return sender
+
+    def _reply_privately(self, msg: dict):
+        """Abre el chat individual del autor con su mensaje del grupo ya citado."""
+        target = self._private_reply_target(msg)
+        if not target:
+            return
+        group = self.current_chat or {}
+        quoted = dict(msg, _quote_group=group.get("jid"), _quote_group_name=group.get("name") or "")
+        chat = get_chat(target)
+        if not chat:
+            phone = target.split("@")[0] if target.endswith("@s.whatsapp.net") else None
+            chat = get_or_create_chat(target, name=msg.get("sender_name") or None, phone=phone)
+        self.chat_open_requested.emit(chat)
+        # Si el chat no se abrió (p. ej. tiene contraseña y se canceló) no queda una cita colgada en otro lado
+        if self.current_chat and self.current_chat.get("jid") == target:
+            self._start_reply(quoted)
 
     # Copiar
     def _copy_message(self, msg: dict):

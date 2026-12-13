@@ -2844,8 +2844,10 @@ async function sendWhatsApp(body, extraOpts = {}) {
     // Respuesta a un mensaje: Baileys solo necesita la clave y un texto representativo para citarlo
     const sendOpts = { ...extraOpts };
     if (quoted?.message_id) {
-        const qKey = { remoteJid: jid, id: quoted.message_id, fromMe: Boolean(quoted.from_me) };
-        if (jid.endsWith('@g.us') && quoted.participant && !quoted.from_me) qKey.participant = quoted.participant;
+        // "remote_jid": el mensaje citado es de otro chat (responder en privado a un mensaje de un grupo)
+        const qRemote = typeof quoted.remote_jid === 'string' && quoted.remote_jid.includes('@') ? quoted.remote_jid : jid;
+        const qKey = { remoteJid: qRemote, id: quoted.message_id, fromMe: Boolean(quoted.from_me) };
+        if (qRemote.endsWith('@g.us') && quoted.participant && !quoted.from_me) qKey.participant = quoted.participant;
         sendOpts.quoted = { key: qKey, message: { conversation: quoted.text || '' } };
     }
 

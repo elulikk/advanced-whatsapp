@@ -3,6 +3,9 @@
 ## Sin publicar
 
 ### Nuevo
+- **Responder en privado** (PC): en un grupo, clic derecho sobre un mensaje de otro › «Responder en privado»
+  abre su chat individual con ese mensaje ya citado (la barra aclara de qué grupo viene), como en WhatsApp. El gateway
+  acepta `quoted.remote_jid` para citar un mensaje de otro chat.
 - **Editar mensajes enviados** (PC): clic derecho › «Editar» en un mensaje de texto tuyo, o la flecha ↑ con el campo
   vacío para editar el último, como en WhatsApp. Se cambia para todos y queda marcado como «Editado»; WhatsApp lo
   permite durante 15 minutos. Nuevo `POST /edit` en el gateway.

@@ -7,3 +7,4 @@
 - 2026-12-10: botón «Ver novedades» en «Acerca de» que muestra el CHANGELOG dentro de la app (sin depender de internet); el build portable ahora incluye CHANGELOG.md.
 - 2026-12-11: borradores por chat persistentes (sobreviven a cerrar la app o a un corte) y visibles en la lista como «Borrador: …»; antes vivían solo en memoria y no se veía en qué chat había algo a medio escribir.
 - 2026-12-12: editar mensajes propios (clic derecho › «Editar» o ↑ con el campo vacío, hasta 15 min, como WhatsApp) con `POST /edit` en el gateway; la app recibía y mostraba ediciones ajenas pero no dejaba corregir un error de tipeo propio sin borrar y reenviar.
+- 2026-12-13: «Responder en privado» en el menú de los mensajes ajenos de grupos: abre el chat del autor con su mensaje del grupo citado (`quoted.remote_jid` en el gateway); antes había que buscar el chat a mano y la respuesta llegaba sin contexto.
