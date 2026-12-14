@@ -105,6 +105,7 @@ Todos exigen el token (en Android, también `/status`). Cuerpos y respuestas son
 | `POST /react` | `{to, message_id, from_me, participant, emoji}` |
 | `POST /read` | `{to, messages:[ids]}`: tildes azules (en grupos solo ids de los que se conoce el remitente) |
 | `POST /delete` | `{to, message_id}`: eliminar para todos |
+| `POST /edit` | `{to, message_id, text}`: editar el texto de un mensaje propio para todos (WhatsApp: hasta 15 min) |
 | `POST /pin` | `{to, message_id, from_me, participant, pinned}` (7 días) |
 | `POST /media/download` | `{message_id, media_type, media_raw}` -> `{media_path}` en `~/.magsapp/media/`. Si WhatsApp ya borró el archivo, pide al celular que lo vuelva a subir (30 s) |
 

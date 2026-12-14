@@ -356,6 +356,26 @@ function resolveContact(jid, pushName = '') {
     };
 }
 
+// Las menciones (@) llegan con el número o el LID en el texto («@123456789012345»): se cambian por el nombre
+// del contacto, como las muestra WhatsApp. Si el nombre no se conoce queda el número (o «Contacto (1234)» si es un LID).
+function resolveMentions(text, mentioned) {
+    if (!text || !Array.isArray(mentioned) || !mentioned.length) return text;
+    let out = text;
+    for (const jid of mentioned) {
+        try {
+            if (typeof jid !== 'string' || !jid.includes('@')) continue;
+            const user = jid.split('@')[0].split(':')[0];
+            if (!user || !/^\d+$/.test(user)) continue;
+            const info = resolveContact(jid);
+            const name = info.isSelf ? (myName || 'Tú') : info.name;
+            if (!name || name === `+${user}`) continue;
+            // Solo el número completo: «@123» no debe pisar «@1234»
+            out = out.replace(new RegExp(`@${user}(?!\\d)`, 'g'), () => `@${name}`);
+        } catch (_) {}
+    }
+    return out;
+}
+
 // ─── COLA CONTROLADA DE FOTOS DE PERFIL (AVATARES ANTI-SATURACIÓN) ───────────
 const avatarQueue = [];
 const avatarQueuedSet = new Set();
@@ -620,6 +640,8 @@ function extractMessageDetails(msg) {
                 m.videoMessage?.contextInfo ||
                 m.documentMessage?.contextInfo ||
                 m.audioMessage?.contextInfo;
+
+    if (ctx?.mentionedJid?.length) text = resolveMentions(text, ctx.mentionedJid);
 
     if (ctx?.quotedMessage) {
         const qDetails = extractMessageDetails({ message: ctx.quotedMessage });
@@ -2844,8 +2866,10 @@ async function sendWhatsApp(body, extraOpts = {}) {
     // Respuesta a un mensaje: Baileys solo necesita la clave y un texto representativo para citarlo
     const sendOpts = { ...extraOpts };
     if (quoted?.message_id) {
-        const qKey = { remoteJid: jid, id: quoted.message_id, fromMe: Boolean(quoted.from_me) };
-        if (jid.endsWith('@g.us') && quoted.participant && !quoted.from_me) qKey.participant = quoted.participant;
+        // "remote_jid": el mensaje citado es de otro chat (responder en privado a un mensaje de un grupo)
+        const qRemote = typeof quoted.remote_jid === 'string' && quoted.remote_jid.includes('@') ? quoted.remote_jid : jid;
+        const qKey = { remoteJid: qRemote, id: quoted.message_id, fromMe: Boolean(quoted.from_me) };
+        if (qRemote.endsWith('@g.us') && quoted.participant && !quoted.from_me) qKey.participant = quoted.participant;
         sendOpts.quoted = { key: qKey, message: { conversation: quoted.text || '' } };
     }
 
@@ -3054,6 +3078,23 @@ app.post('/delete', async (req, res) => {
         res.json({ success: true });
     } catch (e) {
         console.error('[Baileys] Error eliminando mensaje:', e);
+        res.status(500).json({ error: e.message });
+    }
+});
+
+// Edita el texto de un mensaje propio para todos (WhatsApp lo permite durante 15 minutos)
+app.post('/edit', async (req, res) => {
+    try {
+        const { to, message_id, text } = req.body || {};
+        const clean = typeof text === 'string' ? text.trim() : '';
+        if (!to || !message_id || !clean) return res.status(400).json({ error: 'Faltan "to", "message_id" o "text"' });
+        if (connectionStatus !== 'connected' || !sock) {
+            return res.status(503).json({ error: 'WhatsApp no está conectado.' });
+        }
+        await sock.sendMessage(to, { text: clean, edit: { remoteJid: to, id: message_id, fromMe: true } });
+        res.json({ success: true });
+    } catch (e) {
+        console.error('[Baileys] Error editando mensaje:', e);
         res.status(500).json({ error: e.message });
     }
 });

@@ -11,6 +11,15 @@
   como estaba y ofrece el actualizador de emergencia `ACTUALIZAR_ADVANCEDWHATSAPP.bat`. Si ya se bajó y falta reiniciar, lo avisa.
 - **El APK de Android se compila y se publica solo** (GitHub Actions) cada vez que llega a `main` un cambio de la app de
   Android o del gateway, así el botón «Actualizar Advanced WhatsApp» del celular siempre encuentra la versión nueva.
+- **Menciones con nombre** (PC y Android): en los grupos, un «@» a alguien se veía como un número largo
+  (`@123456789012345`, el identificador interno LID de WhatsApp). Ahora se muestra el nombre del contacto, como en
+  WhatsApp; si no está agendado, su número o «Contacto (1234)».
+- **Responder en privado** (PC): en un grupo, clic derecho sobre un mensaje de otro › «Responder en privado»
+  abre su chat individual con ese mensaje ya citado (la barra aclara de qué grupo viene), como en WhatsApp. El gateway
+  acepta `quoted.remote_jid` para citar un mensaje de otro chat.
+- **Editar mensajes enviados** (PC): clic derecho › «Editar» en un mensaje de texto tuyo, o la flecha ↑ con el campo
+  vacío para editar el último, como en WhatsApp. Se cambia para todos y queda marcado como «Editado»; WhatsApp lo
+  permite durante 15 minutos. Nuevo `POST /edit` en el gateway.
 - **Borradores que no se pierden** (PC): lo que escribís y no mandás queda guardado por chat aunque cierres la app
   (`~/.magsapp/borradores.json`), y la lista de chats lo muestra en verde como «Borrador: …», como en WhatsApp.
 

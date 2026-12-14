@@ -27,10 +27,10 @@ from app.db import (
     resolve_phone, get_messages, mark_chat_as_read, clear_chat_messages, get_message, get_reactions, set_reaction,
     get_pinned_messages, set_message_pinned, delete_messages, revoke_message_local, save_message, _preview_for,
     MAX_PINNED, count_messages_since, get_or_create_chat, save_or_update_contact, set_message_starred, parse_poll,
-    get_chat
+    get_chat, apply_message_edit
 )
 from app.ui.message_menu import (
-    ReactionBar, MessageContextMenu, ForwardDialog, SHADOW, add_shadow
+    ReactionBar, MessageContextMenu, ForwardDialog, SHADOW, add_shadow, EditMessageDialog, can_edit
 )
 from app.gateway_manager import GatewayManager
 from app import stickers as stickerlib
@@ -229,6 +229,7 @@ class MessageInputEdit(QTextEdit):
     has_text_changed = Signal(bool)
     image_pasted = Signal(QImage)
     files_pasted = Signal(list)
+    edit_last_requested = Signal()   # flecha arriba con el campo vacío: editar el último mensaje propio
 
     def __init__(self, parent=None, placeholder: str = "Escribe un mensaje", min_lines: int = 1, max_lines: int = 6,
                  accept_media: bool = False, radius: int = R_MD, line_height: int = 0):
@@ -315,6 +316,10 @@ class MessageInputEdit(QTextEdit):
         return True
 
     def keyPressEvent(self, event: QKeyEvent):
+        if event.key() == Qt.Key_Up and not event.modifiers() and not self.toPlainText():
+            event.accept()
+            self.edit_last_requested.emit()
+            return
         if event.key() in (Qt.Key_Space, Qt.Key_Tab) and not (event.modifiers() & (Qt.ControlModifier | Qt.AltModifier)):
             if self._expand_shortcut(partial=event.key() == Qt.Key_Tab):
                 if event.key() == Qt.Key_Space:
@@ -381,6 +386,7 @@ class ChatViewPanel(QWidget):
     _att_result = Signal(int, dict)            # índice del adjunto, respuesta del gateway
     _att_finished = Signal()
     _album_saved = Signal(str, int, str)       # ruta del .zip, fotos guardadas, error
+    _edit_result = Signal(str, str, dict)      # id del mensaje, texto nuevo, respuesta del gateway
     _sticker_result = Signal(str, dict, str, int, str, str)   # jid, respuesta, ruta enviada, hora programada, cita, autor de la cita
 
     def __init__(self, parent=None):
@@ -459,6 +465,7 @@ class ChatViewPanel(QWidget):
 
         self._scheduled_counts_ready.connect(self._on_scheduled_counts)
         self._sticker_result.connect(self._on_sticker_result)
+        self._edit_result.connect(self._on_edit_result)
         self._album_saved.connect(self._on_album_saved)
 
         self._recorder.level.connect(self.voice_meter.push)
@@ -900,6 +907,7 @@ class ChatViewPanel(QWidget):
         self.input_text = MessageInputEdit(placeholder="Escribe un mensaje  (Enter envía, Shift+Enter salto de línea)",
                                            accept_media=True, radius=btn // 2, line_height=btn)
         self.input_text.send_requested.connect(self._send_message)
+        self.input_text.edit_last_requested.connect(self._edit_last_own)
         self.input_text.has_text_changed.connect(self._on_composer_text_changed)
         self.input_text.textChanged.connect(self._draft_timer.start)
         self.input_text.image_pasted.connect(self._attach_pasted_image)
@@ -2290,9 +2298,15 @@ class ChatViewPanel(QWidget):
         can_copy = bool(self._copyable_text(msg)) or (mt == "image" and has_file)
         actions = [
             ("reply", "reply", "Responder", not revoked),
+        ]
+        if self._private_reply_target(msg):
+            actions.append(("privreply", "reply", "Responder en privado", not revoked))
+        actions += [
             ("copy", "copy", "Copiar", can_copy),
             ("forward", "forward", "Reenviar", mt in FORWARDABLE_TYPES),
         ]
+        if not album and can_edit(msg):
+            actions.append(("edit", "edit", "Editar", True))
         if album:
             if has_file and msg["id"] in {m["id"] for m in album} and                     self.txt_messages.anchorAt(vpos).endswith("/" + msg["id"]):
                 actions.append(("save", "download", "Guardar esta foto…", True))
@@ -2326,8 +2340,12 @@ class ChatViewPanel(QWidget):
     def _on_menu_action(self, key: str, msg: dict):
         if key == "reply":
             self._start_reply(msg)
+        elif key == "privreply":
+            self._reply_privately(msg)
         elif key == "copy":
             self._copy_message(msg)
+        elif key == "edit":
+            self._edit_message(msg)
         elif key == "forward":
             self._forward_messages([msg])
         elif key == "save":
@@ -2350,12 +2368,57 @@ class ChatViewPanel(QWidget):
         elif key == "delete":
             self._delete_messages([msg])
 
+    # Editar (mensajes de texto propios, hasta 15 minutos después de enviarlos, como en WhatsApp)
+    def _edit_last_own(self):
+        """Flecha arriba con el campo vacío: abre la edición del último mensaje propio si todavía se puede."""
+        if not self.current_chat or self._select_mode or self.attachment_bar.paths() or self._recorder.active:
+            return
+        mine = [m for m in get_messages(self.current_chat.get("jid"), limit=30) if m.get("from_me")]
+        if mine and can_edit(mine[-1]):
+            self._edit_message(mine[-1])
+
+    def _edit_message(self, msg: dict):
+        if not can_edit(msg):
+            QMessageBox.information(self, "Editar mensaje", "WhatsApp solo deja editar tus mensajes de texto "
+                                    "durante los primeros 15 minutos.")
+            return
+        if self.gateway.get_status().get("status") != "connected":
+            QMessageBox.warning(self, "Editar mensaje", "WhatsApp no está conectado: probá de nuevo en un rato.")
+            return
+        dlg = EditMessageDialog(msg.get("text") or "", self)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        text = dlg.new_text()
+        jid, mid = msg.get("chat_jid") or self.current_chat.get("jid"), msg["id"]
+
+        def work():
+            try:
+                res = self.gateway.edit_message(jid, mid, text)
+            except Exception as e:
+                res = {"success": False, "error": str(e)}
+            self._edit_result.emit(mid, text, res)
+
+        threading.Thread(target=work, daemon=True, name="advancedwhatsapp-edit").start()
+
+    def _on_edit_result(self, mid: str, text: str, res: dict):
+        if not res.get("success"):
+            QMessageBox.warning(self, "No se pudo editar", str(res.get("error") or "Error desconocido"))
+            return
+        apply_message_edit(mid, text)
+        self.refresh_messages(scroll_to_bottom=False)
+        if self.current_chat:
+            self.message_sent.emit({"chat_jid": self.current_chat.get("jid"), "text": ""})
+
     # Responder
     def _start_reply(self, msg: dict):
         self._reply_to = msg
         who = "Tú" if msg.get("from_me") else (msg.get("sender_name") or self._display_name())
+        where = ""
+        if msg.get("_quote_group"):   # respuesta en privado: se aclara de qué grupo viene la cita
+            where = f' <span style="color: {C["text_3"]};">· en {html.escape(msg.get("_quote_group_name") or "el grupo")}</span>'
         self.lbl_reply.setText(
-            f'<b style="color: {C["accent_hi"]};">{html.escape(who)}</b><br>{html.escape(self._quote_snippet(msg)[:140])}')
+            f'<b style="color: {C["accent_hi"]};">{html.escape(who)}</b>{where}'
+            f'<br>{html.escape(self._quote_snippet(msg)[:140])}')
         self.reply_bar.setVisible(True)
         self.input_text.setFocus()
 
@@ -2368,9 +2431,45 @@ class ChatViewPanel(QWidget):
         m = self._reply_to
         if not m:
             return None
+        if m.get("_quote_group"):
+            # Respuesta en privado: la cita apunta al mensaje del grupo (como «Responder en privado» de WhatsApp)
+            return {"message_id": m["id"], "from_me": False, "participant": m.get("sender_jid"),
+                    "remote_jid": m["_quote_group"], "text": self._quote_snippet(m)}
         group = bool(self.current_chat and self.current_chat.get("is_group"))
         return {"message_id": m["id"], "from_me": bool(m.get("from_me")),
                 "participant": m.get("sender_jid") if group else None, "text": self._quote_snippet(m)}
+
+    def _private_reply_target(self, msg: dict) -> str:
+        """JID del chat individual del autor de un mensaje de grupo ajeno ('' si no corresponde)."""
+        if not self.current_chat or not self.current_chat.get("is_group") or msg.get("from_me"):
+            return ""
+        sender = (msg.get("sender_jid") or "").strip()
+        if not sender or sender == "me" or "@" not in sender or sender.endswith("@g.us"):
+            return ""
+        base = sender.split("@")[0].split(":")[0]
+        if sender.endswith("@s.whatsapp.net"):
+            return f"{base}@s.whatsapp.net"
+        # Autor con identidad LID: si se conoce su teléfono y no hay chat LID propio, se usa el chat del teléfono
+        phone = resolve_phone({"jid": sender})
+        if phone and not get_chat(sender):
+            return f"{phone}@s.whatsapp.net"
+        return sender
+
+    def _reply_privately(self, msg: dict):
+        """Abre el chat individual del autor con su mensaje del grupo ya citado."""
+        target = self._private_reply_target(msg)
+        if not target:
+            return
+        group = self.current_chat or {}
+        quoted = dict(msg, _quote_group=group.get("jid"), _quote_group_name=group.get("name") or "")
+        chat = get_chat(target)
+        if not chat:
+            phone = target.split("@")[0] if target.endswith("@s.whatsapp.net") else None
+            chat = get_or_create_chat(target, name=msg.get("sender_name") or None, phone=phone)
+        self.chat_open_requested.emit(chat)
+        # Si el chat no se abrió (p. ej. tiene contraseña y se canceló) no queda una cita colgada en otro lado
+        if self.current_chat and self.current_chat.get("jid") == target:
+            self._start_reply(quoted)
 
     # Copiar
     def _copy_message(self, msg: dict):
