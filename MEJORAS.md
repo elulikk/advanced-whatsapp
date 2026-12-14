@@ -8,3 +8,4 @@
 - 2026-12-11: borradores por chat persistentes (sobreviven a cerrar la app o a un corte) y visibles en la lista como «Borrador: …»; antes vivían solo en memoria y no se veía en qué chat había algo a medio escribir.
 - 2026-12-12: editar mensajes propios (clic derecho › «Editar» o ↑ con el campo vacío, hasta 15 min, como WhatsApp) con `POST /edit` en el gateway; la app recibía y mostraba ediciones ajenas pero no dejaba corregir un error de tipeo propio sin borrar y reenviar.
 - 2026-12-13: «Responder en privado» en el menú de los mensajes ajenos de grupos: abre el chat del autor con su mensaje del grupo citado (`quoted.remote_jid` en el gateway); antes había que buscar el chat a mano y la respuesta llegaba sin contexto.
+- 2026-12-14: las menciones (@) en grupos muestran el nombre del contacto en vez del número o el LID crudo (`@123456789012345`), resolviéndolas en el gateway con `contextInfo.mentionedJid`; con los LID las menciones se habían vuelto ilegibles.

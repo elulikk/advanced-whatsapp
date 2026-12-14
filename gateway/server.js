@@ -356,6 +356,26 @@ function resolveContact(jid, pushName = '') {
     };
 }
 
+// Las menciones (@) llegan con el número o el LID en el texto («@123456789012345»): se cambian por el nombre
+// del contacto, como las muestra WhatsApp. Si el nombre no se conoce queda el número (o «Contacto (1234)» si es un LID).
+function resolveMentions(text, mentioned) {
+    if (!text || !Array.isArray(mentioned) || !mentioned.length) return text;
+    let out = text;
+    for (const jid of mentioned) {
+        try {
+            if (typeof jid !== 'string' || !jid.includes('@')) continue;
+            const user = jid.split('@')[0].split(':')[0];
+            if (!user || !/^\d+$/.test(user)) continue;
+            const info = resolveContact(jid);
+            const name = info.isSelf ? (myName || 'Tú') : info.name;
+            if (!name || name === `+${user}`) continue;
+            // Solo el número completo: «@123» no debe pisar «@1234»
+            out = out.replace(new RegExp(`@${user}(?!\\d)`, 'g'), () => `@${name}`);
+        } catch (_) {}
+    }
+    return out;
+}
+
 // ─── COLA CONTROLADA DE FOTOS DE PERFIL (AVATARES ANTI-SATURACIÓN) ───────────
 const avatarQueue = [];
 const avatarQueuedSet = new Set();
@@ -620,6 +640,8 @@ function extractMessageDetails(msg) {
                 m.videoMessage?.contextInfo ||
                 m.documentMessage?.contextInfo ||
                 m.audioMessage?.contextInfo;
+
+    if (ctx?.mentionedJid?.length) text = resolveMentions(text, ctx.mentionedJid);
 
     if (ctx?.quotedMessage) {
         const qDetails = extractMessageDetails({ message: ctx.quotedMessage });

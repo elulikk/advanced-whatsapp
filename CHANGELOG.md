@@ -3,6 +3,9 @@
 ## Sin publicar
 
 ### Nuevo
+- **Menciones con nombre** (PC y Android): en los grupos, un «@» a alguien se veía como un número largo
+  (`@123456789012345`, el identificador interno LID de WhatsApp). Ahora se muestra el nombre del contacto, como en
+  WhatsApp; si no está agendado, su número o «Contacto (1234)».
 - **Responder en privado** (PC): en un grupo, clic derecho sobre un mensaje de otro › «Responder en privado»
   abre su chat individual con ese mensaje ya citado (la barra aclara de qué grupo viene), como en WhatsApp. El gateway
   acepta `quoted.remote_jid` para citar un mensaje de otro chat.
