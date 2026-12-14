@@ -24,6 +24,11 @@
   (`~/.magsapp/borradores.json`), y la lista de chats lo muestra en verde como «Borrador: …», como en WhatsApp.
 
 ### Arreglos: sincronización sin pérdidas ni duplicados (PC y Android)
+- **Los mensajes vuelven a llegar al momento**: WhatsApp retenía todo lo nuevo hasta que se le confirmaran los estados de
+  los contactos y se le pidiera la tanda siguiente de pendientes, y la app no hacía ninguna de las dos cosas. Por eso
+  los mensajes llegaban con horas de atraso y la conexión se cortaba cada 50 minutos. Ahora se pone al día sola al conectar.
+- **Ya no se pierden fotos, videos y textos de grupos** que venían junto con la clave de cifrado del grupo (en general, el
+  primer mensaje de cada persona después de un cambio de claves): se descartaban enteros.
 - **Ningún mensaje se pierde al cerrar la app**: el gateway guarda cada aviso en la bandeja de salida (`outbox.json`)
   *antes* de mandarlo a la ventana. Antes lo intentaba primero y lo guardaba recién al fallar, así que un mensaje que
   llegaba justo mientras se cerraba la app quedaba solo en memoria y se perdía (WhatsApp ya lo daba por entregado).

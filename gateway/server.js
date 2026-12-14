@@ -479,6 +479,72 @@ function fetchAndSaveAvatar(jid) {
     queueAvatarDownload(jid);
 }
 
+// ─── PUESTA AL DÍA DE LO PENDIENTE ───────────────────────────────────────────
+// WhatsApp entrega lo que llegó sin conexión de a tandas y retiene TODO lo demás (incluso los mensajes en vivo) hasta
+// que se le pide la tanda siguiente y se confirma cada paquete. Baileys 7.0.0-rc14 pide una sola tanda de 100 y no
+// conoce el paquete <status> (estados de contactos), así que nunca lo confirma: la cola quedaba trabada y WhatsApp
+// cortaba la conexión cada 50 minutos, con los mensajes llegando horas tarde. Es lo mismo que hace Baileys 7.2
+// (que pide Node 20; en Android hay Node 18): al actualizar Baileys a 7.2 o más, esto se saca.
+const OFFLINE_BATCH_SIZE = 100;
+const OFFLINE_BATCH_DEBOUNCE_MS = 100;
+
+function attachOfflineCatchUp(s) {
+    let active = false;
+    let sinceRequest = 0;
+    let total = 0;
+    let timer = null;
+
+    const schedule = () => {
+        clearTimeout(timer);
+        timer = setTimeout(requestNext, OFFLINE_BATCH_DEBOUNCE_MS);
+    };
+    const requestNext = async () => {
+        if (!active || !sinceRequest || !s.ws.isOpen) return;
+        const received = sinceRequest;
+        sinceRequest = 0;
+        try {
+            await s.sendNode({
+                tag: 'ib',
+                attrs: {},
+                content: [{ tag: 'offline_batch', attrs: { count: String(OFFLINE_BATCH_SIZE) } }]
+            });
+        } catch (e) {
+            // Si el pedido se pierde, la cola queda trabada con la conexión abierta: se vuelve a pedir
+            console.error('[Baileys] No se pudo pedir la tanda siguiente de pendientes:', e?.message || e);
+            sinceRequest += received;
+            if (active && s.ws.isOpen) schedule();
+        }
+    };
+
+    // La primera tanda la pide Baileys al recibir este aviso
+    s.ws.on('CB:ib,,offline_preview', () => {
+        active = true;
+        sinceRequest = 0;
+        total = 0;
+    });
+    s.ws.on('frame', (frame) => {
+        if (!active || frame instanceof Uint8Array || frame?.attrs?.offline === undefined) return;
+        sinceRequest++;
+        total++;
+        schedule();
+    });
+    s.ws.on('CB:ib,,offline', () => {
+        if (active) console.log(`[Baileys] ✅ Al día: ${total} paquetes pendientes recibidos.`);
+        active = false;
+        clearTimeout(timer);
+    });
+
+    // Estado de un contacto: se confirma enseguida y después se procesa como cualquier mensaje de status@broadcast
+    s.ws.on('CB:status', async (node) => {
+        try {
+            await s.sendMessageAck(node);
+        } catch (e) {
+            console.error('[Baileys] No se pudo confirmar un estado:', e?.message || e);
+        }
+        if (node.attrs?.from === 'status@broadcast' && node.attrs?.participant) s.ws.emit('CB:message', node);
+    });
+}
+
 // ─── EXTRACTOR RECURSIVO DE CONTENIDO Y MENSAJES CITADOS ─────────────────────
 function extractMessageDetails(msg) {
     if (!msg || !msg.message) {
@@ -551,7 +617,10 @@ function extractMessageDetails(msg) {
         return null;
     }
 
-    if (m.reactionMessage || m.encReactionMessage || m.senderKeyDistributionMessage ||
+    // senderKeyDistributionMessage NO se descarta acá: es la clave del grupo y suele venir pegada al mensaje real
+    // (el primero de cada persona tras un cambio de claves). Antes se perdían esas fotos y textos; si viene sola,
+    // no hay contenido y se descarta más abajo.
+    if (m.reactionMessage || m.encReactionMessage ||
         m.pollUpdateMessage || m.keepInChatMessage || m.pinInChatMessage || m.albumMessage ||
         m.secretEncryptedMessage || m.encEventResponseMessage || m.requestPhoneNumberMessage) {
         return null;
@@ -1119,6 +1188,8 @@ async function initWhatsApp() {
             msgRetryCounterCache,
             getMessage: async (key) => (key?.id && recentOwnMessages.get(key.id)) || undefined
         });
+
+        attachOfflineCatchUp(sock);
 
         sock.ev.on('creds.update', saveCreds);
 
