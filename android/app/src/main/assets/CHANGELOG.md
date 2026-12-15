@@ -2,6 +2,11 @@
 
 Tiniebla Studio — San Martín de los Andes, Argentina
 
+## 0.6.24
+
+- Publicá estados desde el celular: texto sobre un color o una foto con su texto, ahora o programado.
+- En Estados › «Mi estado» ves lo programado y lo publicado: cambiar la hora, publicar ya, cancelar o eliminar para todos.
+
 ## 0.6.23
 
 - La búsqueda de arriba ahora encuentra mensajes además de chats: por texto, por lo que dice un audio transcripto o por

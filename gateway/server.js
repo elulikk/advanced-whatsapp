@@ -1764,7 +1764,7 @@ async function processStatusSchedule() {
             if (connectionStatus !== 'connected') break;
             if (now - item.at > SCHEDULE_LATE_GRACE && !item.attempts) {
                 item.state = 'expired';
-                item.error = 'La PC estaba apagada o sin conexión a la hora programada';
+                item.error = 'La app estaba cerrada o sin conexión a la hora programada';
                 saveSchedule();
                 console.log(`[Estados] ⌛ Vencido ${item.id}: programado ${new Date(item.at * 1000).toISOString()}`);
                 continue;

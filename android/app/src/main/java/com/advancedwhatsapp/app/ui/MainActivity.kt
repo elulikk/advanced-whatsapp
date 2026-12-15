@@ -186,8 +186,9 @@ private fun AppNav(pendingRoute: String?, onRouteOpened: () -> Unit) {
                 onOpenChat = { jid -> nav.navigate("chat/${Uri.encode(jid)}") },
             )
         }
+        composable("status-new") { NewStatusScreen(onDone = { nav.popBackStack() }) }
         composable("statuses") {
-            StatusListScreen(onBack = { nav.popBackStack() }, onOpenChat = { jid ->
+            StatusListScreen(onBack = { nav.popBackStack() }, onNew = { nav.navigate("status-new") }, onOpenChat = { jid ->
                 nav.popBackStack()
                 nav.navigate("chat/${Uri.encode(jid)}")
             })

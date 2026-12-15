@@ -93,7 +93,7 @@ private data class ViewerStart(val contacts: List<StatusContact>, val index: Int
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatusListScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit = {}) {
+fun StatusListScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit = {}, onNew: () -> Unit = {}) {
     var contacts by remember { mutableStateOf<List<StatusContact>?>(null) }
     var viewer by remember { mutableStateOf<ViewerStart?>(null) }
     val owner = LocalLifecycleOwner.current
@@ -127,20 +127,18 @@ fun StatusListScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit = {}) {
     }) { pad ->
         val all = contacts
         Column(Modifier.padding(pad).fillMaxSize().background(C.panel)) {
-            when {
-                all == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                all.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+            val (recent, seen) = all.orEmpty().partition { it.unseen > 0 }
+            LazyColumn(Modifier.fillMaxSize()) {
+                item(key = "mi-estado") { MyStatusSection(onNew) }
+                statusSection("Recientes", recent) { viewer = ViewerStart(recent, it) }
+                statusSection("Vistos", seen) { viewer = ViewerStart(seen, it) }
+                if (all == null) item(key = "cargando") {
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else if (all.isEmpty()) item(key = "vacio") {
                     Text(
                         "No hay estados de tus contactos. Aparecen acá a medida que los publican y duran 24 horas.",
-                        color = C.text2, textAlign = TextAlign.Center,
+                        color = C.text2, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp),
                     )
-                }
-                else -> {
-                    val (recent, seen) = all.partition { it.unseen > 0 }
-                    LazyColumn {
-                        statusSection("Recientes", recent) { viewer = ViewerStart(recent, it) }
-                        statusSection("Vistos", seen) { viewer = ViewerStart(seen, it) }
-                    }
                 }
             }
         }
