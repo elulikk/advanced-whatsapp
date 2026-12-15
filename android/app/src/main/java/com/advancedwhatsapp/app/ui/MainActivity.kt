@@ -17,6 +17,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.content.IntentCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -31,6 +32,7 @@ import com.advancedwhatsapp.app.data.Actions
 import com.advancedwhatsapp.app.data.ChatLock
 import com.advancedwhatsapp.app.data.Drafts
 import com.advancedwhatsapp.app.data.Organization
+import com.advancedwhatsapp.app.data.ShareInbox
 import com.advancedwhatsapp.app.data.WaLinks
 import com.advancedwhatsapp.app.gateway.GatewayService
 import com.advancedwhatsapp.app.notify.Notifier
@@ -54,6 +56,9 @@ class MainActivity : FragmentActivity() {
             AppTheme {
                 Box(Modifier.fillMaxSize()) {
                     AppNav(pendingRoute.value) { pendingRoute.value = null }
+                    // Lo compartido desde otra app (debajo del bloqueo: con la app bloqueada no se puede mandar)
+                    ShareInbox.pending?.let { shared -> ShareScreen(shared) { pendingRoute.value = chatRoute(it) } }
+                    if (ShareInbox.preparing) SharePreparing()
                     WhatsNewDialog()
                     AppLockOverlay()   // bloqueo de la app entera (opcional), por encima de todo
                 }
@@ -75,14 +80,30 @@ class MainActivity : FragmentActivity() {
         }
         // Reabrir desde «Recientes» trae el mismo intent: no hay que volver a procesar el enlace
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        if (intent.action == Intent.ACTION_VIEW) openLink(intent.dataString ?: return)
+        when (intent.action) {
+            Intent.ACTION_VIEW -> openLink(intent.dataString ?: return)
+            Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> receiveShare(intent)
+        }
+    }
+
+    /** «Compartir › Advanced WhatsApp»: texto, fotos, videos o archivos de otra app. */
+    private fun receiveShare(intent: Intent) {
+        val uris = if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
+        } else {
+            listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+        }
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+        val target = if (Build.VERSION.SDK_INT >= 30) intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID) else null
+        ShareInbox.receive(text, uris, target)
     }
 
     /** Un enlace wa.me o whatsapp://: abre el chat del número con su texto como borrador, sin mandar nada. */
     private fun openLink(uri: String) {
         val link = WaLinks.parse(uri) ?: return
         if (link.phone.isEmpty()) {
-            pendingRoute.value = "new"
+            // Los botones «compartir por WhatsApp» no traen número: se elige el chat
+            if (link.text.isEmpty()) pendingRoute.value = "new" else ShareInbox.receive(link.text, emptyList(), null)
             return
         }
         lifecycleScope.launch(Dispatchers.IO) {

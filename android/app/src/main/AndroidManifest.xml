@@ -59,6 +59,14 @@
                 <data android:host="web.whatsapp.com" />
                 <data android:pathPrefix="/send" />
             </intent-filter>
+            <!-- «Compartir» desde otras apps (ver data/Share.kt); los chats recientes salen como atajos -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- Mantiene viva la conexión; recibe los eventos del gateway y los guarda -->

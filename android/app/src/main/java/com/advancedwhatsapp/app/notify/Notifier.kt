@@ -374,7 +374,8 @@ object Notifier {
             .setPerson(person)
             .setIcon(icon)
             .setIntent(open)
-            .setCategories(setOf(ShortcutInfo.SHORTCUT_CATEGORY_CONVERSATION))
+            // La segunda categoría lo ofrece en el menú de compartir de Android (ver res/xml/shortcuts.xml)
+            .setCategories(setOf(ShortcutInfo.SHORTCUT_CATEGORY_CONVERSATION, "com.advancedwhatsapp.app.category.SHARE"))
             .build()
         runCatching { ctx.getSystemService(ShortcutManager::class.java).pushDynamicShortcut(shortcut) }
     }
