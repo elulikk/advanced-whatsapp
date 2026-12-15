@@ -3239,6 +3239,22 @@ app.post('/reconnect', (req, res) => {
     }
 });
 
+// La app Android avisa que volvió la red: se corta la espera entre reintentos y se conecta ya.
+// No saca la pausa pedida por el usuario y, con un socket abierto o abriéndose, no hace nada.
+app.post('/reconnect-now', (req, res) => {
+    try {
+        const waiting = !userPaused && reconnectTimer !== null;
+        if (!userPaused && connectionStatus !== 'connected') reconnectAttempts = 0;   // si falla, reintento corto
+        if (waiting) {
+            console.log('[Baileys] Volvió la red: se reintenta ya.');
+            initWhatsApp().catch(e => console.error('[Baileys] Falló el reintento:', e.message));
+        }
+        res.json({ success: true, reconnecting: waiting, status: connectionStatus });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 app.post('/disconnect', async (req, res) => {
     try {
         console.log('[Baileys] Cerrando sesión y reiniciando claves para emparejamiento limpio...');

@@ -1,6 +1,7 @@
 package com.advancedwhatsapp.app.gateway
 
 import com.advancedwhatsapp.app.data.AwLog
+import com.advancedwhatsapp.app.data.logged
 import android.app.Service
 import android.content.Intent
 import android.os.Binder
@@ -53,11 +54,18 @@ class NodeService : Service() {
                     arrayOf("node", "--max-old-space-size=512", File(dir, "android_main.mjs").path)
                 )
                 AwLog.w(TAG, "Node terminó con código $code")
+                leaveReason("Node terminó con código $code")
             } catch (e: Throwable) {
                 AwLog.e(TAG, "No se pudo iniciar Node", e)
+                leaveReason("no se pudo iniciar Node: ${e.javaClass.simpleName}")
             }
             exitProcess(0)
         }, "node", 64L * 1024 * 1024).start()
+    }
+
+    /** El motivo lo anota el proceso principal, que es el que cuenta los reinicios. */
+    private fun leaveReason(reason: String) {
+        logged(TAG) { File(App.dataDir, EXIT_FILE).writeText(reason) }
     }
 
     /** Descomprime el gateway solo la primera vez y después de actualizar la app. */
@@ -91,6 +99,7 @@ class NodeService : Service() {
     companion object {
         const val EXTRA_TOKEN = "token"
         const val PID_FILE = "node.pid"
+        const val EXIT_FILE = "node.salida"
         private const val TAG = "NodeService"
     }
 }

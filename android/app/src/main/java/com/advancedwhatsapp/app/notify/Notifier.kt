@@ -42,6 +42,8 @@ object Notifier {
     private fun idFor(jid: String) = jid.hashCode() and 0x7fffffff or 0x10000
     const val EXTRA_CHAT = "chat_jid"
     private const val UPDATE_ID = 0x7001
+    private const val HEALTH_ID = 7_001
+    const val EXTRA_LOGS = "ver_registro"
     private const val STATUS_VIEWS_ID = 0x7002
     private const val STATUS_VIEW_BATCH_MS = 5_000L
     private const val TRANSCRIPT_WAIT_MS = 15_000L
@@ -252,6 +254,28 @@ object Notifier {
                 .setContentIntent(openChat(jid))
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
+                .build()
+        )
+    }
+
+    /** Node murió varias veces seguidas: algo anda mal y conviene mirar el registro. */
+    fun serviceRestarting(count: Int) {
+        val logs = PendingIntent.getActivity(
+            ctx, HEALTH_ID, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(EXTRA_LOGS, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val body = "Se reinició $count veces en 10 minutos. Los mensajes pueden tardar en llegar."
+        nm.notify(
+            HEALTH_ID,
+            Notification.Builder(ctx, App.CH_HEALTH)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(ACCENT)
+                .setContentTitle("El servicio de WhatsApp se reinicia seguido")
+                .setContentText(body)
+                .setStyle(Notification.BigTextStyle().bigText(body))
+                .setContentIntent(logs)
+                .addAction(Notification.Action.Builder(null, "Ver registro", logs).build())
+                .setAutoCancel(true)
                 .build()
         )
     }

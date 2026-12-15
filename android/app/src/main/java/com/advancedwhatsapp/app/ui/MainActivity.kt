@@ -78,6 +78,10 @@ class MainActivity : FragmentActivity() {
             pendingRoute.value = chatRoute(it)
             return
         }
+        if (intent.getBooleanExtra(Notifier.EXTRA_LOGS, false)) {
+            pendingRoute.value = "logs"
+            return
+        }
         // Reabrir desde «Recientes» trae el mismo intent: no hay que volver a procesar el enlace
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         when (intent.action) {

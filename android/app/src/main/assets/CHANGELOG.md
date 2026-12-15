@@ -2,6 +2,13 @@
 
 Tiniebla Studio — San Martín de los Andes, Argentina
 
+## 0.6.25
+
+- Se reconecta apenas vuelve la red (antes podía esperar hasta un minuto entre reintentos).
+- Si el servicio de WhatsApp se reinicia seguido (más de 3 veces en 10 minutos) te avisa, con un botón para ver el registro;
+  cada reinicio queda anotado con su motivo.
+- Si Android pierde el servicio de WhatsApp sin volver a levantarlo, la app lo pide de nuevo sola.
+
 ## 0.6.24
 
 - Publicá estados desde el celular: texto sobre un color o una foto con su texto, ahora o programado.

@@ -12,10 +12,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.net.ConnectivityManager
+import android.net.Network
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.Process
+import android.os.SystemClock
 import com.advancedwhatsapp.app.App
 import com.advancedwhatsapp.app.AppState
 import com.advancedwhatsapp.app.Prefs
@@ -49,10 +52,39 @@ class GatewayService : Service() {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) = Unit
 
         // Android vuelve a crear el servicio solo mientras siga el bind
-        override fun onServiceDisconnected(name: ComponentName?) {
-            AwLog.w(TAG, "El proceso de Node terminó; Android lo reinicia.")
+        override fun onServiceDisconnected(name: ComponentName?) = nodeDied()
+
+        // Si un reinicio no llega a arrancar a tiempo, Android da la conexión por perdida y no insiste
+        override fun onBindingDied(name: ComponentName?) {
+            AwLog.w(TAG, "Android dio por perdida la conexión con Node; se vuelve a pedir.")
+            rebindNode()
         }
     }
+
+    private val restarts = RestartMonitor()
+    @Volatile private var killReason: String? = null
+
+    private fun nodeDied() {
+        val exit = File(App.dataDir, NodeService.EXIT_FILE)
+        val told = if (exit.exists()) logged("GatewayService") { exit.readText().also { exit.delete() } }.getOrNull() else null
+        val reason = killReason ?: told ?: "el proceso se cerró sin avisar (memoria o el sistema)"
+        killReason = null
+        val (count, warn) = restarts.record(SystemClock.elapsedRealtime())
+        AwLog.w(TAG, "El proceso de Node terminó y Android lo reinicia: $reason (van $count en 10 min).")
+        if (warn) logged("GatewayService") { Notifier.serviceRestarting(count) }
+    }
+
+    /** Apenas vuelve la red, el gateway no espera su próximo reintento (puede faltar hasta un minuto). */
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            scope.launch {
+                delay(1000)   // que la red recién aparecida termine de levantar
+                // Se avisa siempre: el estado que tiene la app puede estar atrasado y el gateway decide si hace algo
+                runCatching { GatewayClient.post("/reconnect-now") }   // esperable: el gateway puede estar arrancando
+            }
+        }
+    }
+    private var watchingNetwork = false
 
     override fun onCreate() {
         super.onCreate()
@@ -65,6 +97,10 @@ class GatewayService : Service() {
         runCatching { webhook.start() }.onFailure { AwLog.e(TAG, "No se pudo abrir el webhook", it) }
         bindNode()
         applyWakeLock()
+        logged("GatewayService") {
+            getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
+            watchingNetwork = true
+        }
         scope.launch { watchdog() }
         scope.launch { backgroundTasks() }
         // Widget «Sin leer»: se actualiza cuando se calma el flujo de cambios (el delay en collectLatest hace de debounce)
@@ -92,6 +128,7 @@ class GatewayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if (watchingNetwork) logged("GatewayService") { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }
         scope.cancel()
         webhook.stop()
         if (bound) runCatching { unbindService(connection) }   // esperable: el servicio ya se había desvinculado
@@ -102,6 +139,12 @@ class GatewayService : Service() {
     private fun bindNode() {
         val i = Intent(this, NodeService::class.java).putExtra(NodeService.EXTRA_TOKEN, Prefs.token)
         bound = bindService(i, connection, BIND_AUTO_CREATE or BIND_IMPORTANT)
+    }
+
+    private fun rebindNode() {
+        if (bound) runCatching { unbindService(connection) }   // esperable: el servicio ya se había desvinculado
+        bound = false
+        bindNode()
     }
 
     private fun applyWakeLock() {
@@ -153,7 +196,13 @@ class GatewayService : Service() {
 
     private fun killNode() {
         val pid = logged("GatewayService") { File(App.dataDir, NodeService.PID_FILE).readText().trim().toInt() }.getOrNull() ?: return
+        if (!File("/proc/$pid").exists()) {
+            AwLog.w(TAG, "El gateway no responde y su proceso no está; se vuelve a pedir.")
+            rebindNode()
+            return
+        }
         AwLog.w(TAG, "El gateway no responde; se reinicia el proceso $pid.")
+        killReason = "no respondía"
         Process.killProcess(pid)
     }
 
