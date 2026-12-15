@@ -31,6 +31,7 @@ from app.ui import lock_dialogs
 from app.ui.app_lock import AppLockOverlay
 from app.ui.shortcuts import Shortcuts
 from app.ui.bandeja import Bandeja
+from app import wa_links
 from app.logger import log_warning
 
 
@@ -38,6 +39,7 @@ class MainWindow(QMainWindow):
     """Ventana Principal de Advanced WhatsApp - WhatsApp Desktop Oficial."""
 
     _pending_count_ready = Signal(int)   # recuento de envíos programados calculado en segundo plano
+    _wa_link_resolved = Signal(object)   # (chat, texto) de un enlace wa.me / whatsapp:// resuelto en otro hilo
 
     def __init__(self, start_hidden: bool = False):
         super().__init__()
@@ -118,6 +120,7 @@ class MainWindow(QMainWindow):
         self._keep_awake_on = False
         self._keep_awake_busy = False
         self._pending_count_ready.connect(self._apply_keep_awake)
+        self._wa_link_resolved.connect(self._open_chat_from_link)
         self._awake_timer = QTimer(self)
         self._awake_timer.setInterval(60000)
         self._awake_timer.timeout.connect(self._update_keep_awake)
@@ -452,7 +455,11 @@ class MainWindow(QMainWindow):
     # ── Notificaciones / advancedwhatsapp:// ──
 
     def handle_uri(self, uri: str):
-        """Pedidos que llegan de las notificaciones o de otra instancia: advancedwhatsapp://open?chat=..., reply, read, show."""
+        """Pedidos que llegan de las notificaciones o de otra instancia: advancedwhatsapp://open?chat=..., reply, read, show.
+        También los enlaces de WhatsApp de una página (whatsapp://send?phone=…, wa.me/…): ver app/wa_links.py."""
+        if wa_links.is_whatsapp_link(uri):
+            self.open_whatsapp_link(uri)
+            return
         try:
             parsed = urlparse(uri or "")
             action = (parsed.netloc or parsed.path.strip("/") or "show").lower()
@@ -477,6 +484,47 @@ class MainWindow(QMainWindow):
             self.nav_rail.set_tab("status")
         elif action == "link":
             QTimer.singleShot(100, self._open_qr_dialog)
+
+    def open_whatsapp_link(self, uri: str):
+        """Un «Enviar WhatsApp» de una página: se trae la ventana, se busca el chat de ese número (en otro hilo: puede
+        consultar a WhatsApp) y se abre con el texto del enlace como borrador, para revisarlo antes de mandarlo."""
+        link = wa_links.parse_link(uri)
+        self.show_from_background()
+        self.nav_rail.set_tab("chats")
+        if not link or not link["phone"]:
+            log_warning(f"[Enlaces] Enlace sin número, solo se muestra la ventana: {uri[:120]}")
+            return
+        gateway = self.gateway
+
+        def work():
+            try:
+                chat = wa_links.resolve_chat(link["phone"], gateway)
+            except Exception as e:
+                log_warning(f"[Enlaces] No se pudo abrir el chat de {link['phone']}", e)
+                chat = None
+            try:
+                self._wa_link_resolved.emit((chat, link["text"]))
+            except RuntimeError:   # la ventana se cerró antes de terminar
+                pass
+
+        threading.Thread(target=work, daemon=True, name="advancedwhatsapp-walink").start()
+
+    def _open_chat_from_link(self, result):
+        chat, text = result
+        if not chat:
+            return
+        self.nav_rail.set_tab("chats")
+        self.chat_list_panel.reload_chats(select_jid=chat.get("jid"))
+        self._on_chat_selected(chat)
+        if text:
+            box = self.chat_view_panel.input_text
+            current = box.toPlainText().strip()
+            if text not in current:   # no se pisa un borrador que ya estaba: el texto del enlace va abajo
+                box.setPlainText(f"{current}\n{text}" if current else text)
+            cursor = box.textCursor()
+            cursor.movePosition(cursor.MoveOperation.End)
+            box.setTextCursor(cursor)
+            box.setFocus()
 
     def show_from_background(self):
         if not self.isVisible():

@@ -3086,6 +3086,24 @@ function sendOnce(body) {
     return promise;
 }
 
+// ¿Estos números tienen WhatsApp? Devuelve el primero que exista (con su jid oficial). Lo usan los enlaces wa.me
+app.post('/check-number', async (req, res) => {
+    const phones = (req.body?.phones || []).map(p => String(p).replace(/\D/g, '')).filter(p => p.length >= 7).slice(0, 5);
+    if (!phones.length) return res.status(400).json({ error: 'Falta número' });
+    if (!sock || connectionStatus !== 'connected') return res.json({ success: false, error: 'WhatsApp no está conectado' });
+    try {
+        for (const phone of phones) {
+            const [r] = (await sock.onWhatsApp(phone)) || [];
+            if (r?.exists) {
+                return res.json({ success: true, exists: true, phone: r.jid.split('@')[0], jid: r.jid });
+            }
+        }
+        res.json({ success: true, exists: false });
+    } catch (e) {
+        res.json({ success: false, error: e.message });
+    }
+});
+
 app.post('/send', async (req, res) => {
     try {
         const result = await sendOnce(req.body || {});

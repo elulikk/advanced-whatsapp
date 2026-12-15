@@ -417,6 +417,15 @@ class SettingsPanel(QWidget):
         check(l2, "close_to_tray", "Al cerrar la ventana, seguir en segundo plano en la bandeja",
               "Así no te perdés mensajes. Para salir del todo: clic derecho en el icono de la bandeja › Salir "
               "(o Ctrl+Q).")
+        btn_links = QPushButton("Abrir los enlaces de WhatsApp con Advanced WhatsApp…")
+        btn_links.setCursor(Qt.PointingHandCursor)
+        btn_links.clicked.connect(self._on_whatsapp_links_clicked)
+        links_row = QHBoxLayout()
+        links_row.addWidget(btn_links)
+        links_row.addStretch()
+        l2.addLayout(links_row)
+        l2.addWidget(self._hint("Los botones «Enviar WhatsApp» de las páginas (wa.me, api.whatsapp.com) abren el chat acá, "
+                                "con el texto del enlace como borrador para revisarlo antes de mandarlo."))
         layout.addWidget(g2)
 
         layout.addWidget(self._hint("Modo fantasma, «escribiendo…», visto de estados, filtro de llamadas y avisos de borrados: "
@@ -562,6 +571,15 @@ class SettingsPanel(QWidget):
     def _on_pref_toggled(self, key: str, on: bool):
         set_pref(key, on)
         self._sync_pref_enabled()
+
+    def _on_whatsapp_links_clicked(self):
+        """Registra la app para whatsapp:// y abre la página de Windows donde se elige la app de cada enlace."""
+        if not windows_integration.register_whatsapp_links(take_default=True):
+            QMessageBox.warning(self, "Enlaces de WhatsApp", "No se pudo registrar Advanced WhatsApp para los enlaces "
+                                                             "de WhatsApp (Acerca de › Ver registro).")
+            return
+        if not QDesktopServices.openUrl(QUrl(windows_integration.DEFAULT_APPS_SETTINGS)):
+            QDesktopServices.openUrl(QUrl("ms-settings:defaultapps"))
 
     def _on_autostart_toggled(self, on: bool):
         if not windows_integration.set_autostart(on):

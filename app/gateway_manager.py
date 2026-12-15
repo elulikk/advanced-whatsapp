@@ -564,6 +564,16 @@ class GatewayManager:
         except Exception:
             return {"success": False}
 
+    def check_number(self, phones) -> Dict[str, Any]:
+        """Pregunta a WhatsApp cuál de estos números tiene cuenta. Devuelve {success, exists, phone, jid}."""
+        try:
+            r = _http.post(f"{GATEWAY_URL}/check-number", json={"phones": list(phones)}, timeout=10)
+            if r.status_code == 200:
+                return r.json()
+            return {"success": False, "error": f"HTTP {r.status_code}"}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
     def update_contact(self, jid: str, name: str, phone: Optional[str] = None) -> Dict[str, Any]:
         """Notifica al gateway de Baileys para actualizar el contacto en su almacén en memoria."""
         try:

@@ -205,8 +205,56 @@ def integrate_with_windows() -> None:
         return
     register_app_identity()
     register_protocol()
+    register_whatsapp_links()
     ensure_start_menu_shortcut()
     ensure_desktop_shortcut(first_run_only=True)
+
+
+# ── Enlaces de WhatsApp (whatsapp://, wa.me): app/wa_links.py ────────────────
+
+LINK_PROGID = "AdvancedWhatsapp.WhatsAppLink"
+REGISTERED_NAME = "Advanced WhatsApp"
+CAPABILITIES_KEY = r"Software\TinieblaStudio\AdvancedWhatsapp\Capabilities"
+DEFAULT_APPS_SETTINGS = "ms-settings:defaultapps?registeredAppUser=Advanced%20WhatsApp"
+
+
+def _other_app_owns_whatsapp_links() -> bool:
+    """¿Ya hay otro programa registrado para whatsapp:// en el usuario? (no se lo pisa sin que el usuario lo elija)."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\whatsapp\shell\open\command") as k:
+            command = str(winreg.QueryValueEx(k, "")[0] or "")
+    except OSError:
+        return False
+    return os.path.normcase(launch_target()[0]) not in os.path.normcase(command)
+
+
+def register_whatsapp_links(take_default: bool = False) -> bool:
+    """
+    Advanced WhatsApp como app para los enlaces whatsapp:// (HKCU, sin permisos de administrador): aparece en
+    Configuración › Aplicaciones predeterminadas. Si nadie más los tomó (o `take_default`), Windows ya los manda acá
+    sin preguntar. Se repite en cada arranque para seguir a la carpeta si se mueve. Devuelve si quedó registrada.
+    """
+    if not IS_WINDOWS or TEST_COPY:
+        return False
+    try:
+        command = launch_command("%1")
+        icon_ref = f'"{ICON_ICO}",0'
+        _reg_set(rf"Software\Classes\{LINK_PROGID}", {"": "Enlace de WhatsApp (Advanced WhatsApp)", "URL Protocol": ""})
+        _reg_set(rf"Software\Classes\{LINK_PROGID}\DefaultIcon", {"": icon_ref})
+        _reg_set(rf"Software\Classes\{LINK_PROGID}\shell\open\command", {"": command})
+        _reg_set(CAPABILITIES_KEY, {"ApplicationName": REGISTERED_NAME, "ApplicationIcon": icon_ref,
+                                    "ApplicationDescription": "WhatsApp de escritorio · Tiniebla Studio"})
+        _reg_set(CAPABILITIES_KEY + r"\URLAssociations", {"whatsapp": LINK_PROGID})
+        _reg_set(r"Software\RegisteredApplications", {REGISTERED_NAME: CAPABILITIES_KEY})
+        if take_default or not _other_app_owns_whatsapp_links():
+            _reg_set(r"Software\Classes\whatsapp", {"": "URL:WhatsApp", "URL Protocol": ""})
+            _reg_set(r"Software\Classes\whatsapp\DefaultIcon", {"": icon_ref})
+            _reg_set(r"Software\Classes\whatsapp\shell\open\command", {"": command})
+        return True
+    except OSError as e:
+        log_warning("[Windows] No se pudo registrar la app para los enlaces de WhatsApp", e)
+        return False
 
 
 # ── Inicio con Windows ───────────────────────────────────────────────────────

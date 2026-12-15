@@ -19,7 +19,9 @@ if "--splash-hijo" in sys.argv[1:]:
 from app.logger import log_warning
 
 ARGS = sys.argv[1:]
-LAUNCH_URI = next((a for a in ARGS if a.lower().startswith("advancedwhatsapp:")), None)
+# advancedwhatsapp://… (notificaciones) o un enlace de WhatsApp de una página (whatsapp://send?phone=…, wa.me/…)
+LAUNCH_URI = next((a for a in ARGS if a.lower().startswith(
+    ("advancedwhatsapp:", "whatsapp:", "https://wa.me/", "https://api.whatsapp.com/"))), None)
 BACKGROUND = "--background" in ARGS
 
 
