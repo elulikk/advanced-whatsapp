@@ -28,6 +28,9 @@ permissions:
 
 env:
   NODEJS_MOBILE: v18.20.4
+  # Huella SHA-256 del certificado de ~/.android/debug.keystore de la PC (la del APK instalado en el celular).
+  # Si el APK sale con otra, no se publica: el celular no podría actualizar sin desinstalar y perder la sesión.
+  FIRMA_ESPERADA: f84bd84e677f8b5063c651d4442f36201ff54ab86a86dd9215553125d8639490
 
 jobs:
   apk:
@@ -57,8 +60,15 @@ jobs:
             echo "::error::Falta el secreto ANDROID_DEBUG_KEYSTORE_B64: sin la clave, el APK no podría actualizar el instalado."
             exit 1
           fi
-          mkdir -p ~/.android
-          echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          ks="$RUNNER_TEMP/debug.keystore"
+          echo "$KEYSTORE_B64" | base64 -d > "$ks"
+          huella="$(keytool -list -v -keystore "$ks" -storepass android -alias androiddebugkey \
+            | sed -n 's/^[[:space:]]*SHA256: *//p' | tr -d ':' | tr 'A-F' 'a-f')"
+          if [ "$huella" != "$FIRMA_ESPERADA" ]; then
+            echo "::error::La clave del secreto no es la de la PC (huella '${huella:-ilegible}'). Reponela con gh secret set."
+            exit 1
+          fi
+          echo "ANDROID_KEYSTORE=$ks" >> "$GITHUB_ENV"
 
       - name: nodejs-mobile (libnode)
         id: libnode-cache
@@ -97,6 +107,17 @@ jobs:
       - name: Compilar el APK
         working-directory: android
         run: bash gradlew assembleRelease --no-daemon --console=plain
+
+      - name: Comprobar la firma del APK
+        run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          firma="$("$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-arm64-v8a-release.apk \
+            | sed -n 's/^Signer #1 certificate SHA-256 digest: *//p')"
+          if [ "$firma" != "$FIRMA_ESPERADA" ]; then
+            echo "::error::El APK salió firmado con otra clave ($firma): no se publica."
+            exit 1
+          fi
+          echo "Firma correcta: $firma"
 
       - name: Publicar el release
         env:

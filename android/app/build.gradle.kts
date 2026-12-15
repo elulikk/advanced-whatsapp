@@ -36,6 +36,14 @@ android {
         }
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // En GitHub Actions la clave de esta PC llega por ANDROID_KEYSTORE. Sin eso Gradle no la encuentra,
+            // inventa una clave nueva y el celular rechaza el APK como si fuera de otra app.
+            System.getenv("ANDROID_KEYSTORE")?.takeIf { it.isNotBlank() }?.let { storeFile = file(it) }
+        }
+    }
+
     buildTypes {
         release {
             // Instalación directa: se firma con la clave de depuración de esta PC.
