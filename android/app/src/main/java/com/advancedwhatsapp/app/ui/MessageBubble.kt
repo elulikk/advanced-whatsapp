@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -122,6 +121,7 @@ fun MessageBubble(
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf("") }   // «original» (mensaje eliminado) o «history» (versiones de una edición)
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val revoked = m.mediaType == "revoked"
     val stickerFile = if (m.mediaType == "sticker") m.mediaPath?.let { File(it) }?.takeIf { it.exists() } else null
     // Un sticker va suelto, sin burbuja, como en WhatsApp (con una cita sí lleva fondo)
@@ -165,7 +165,7 @@ fun MessageBubble(
                 }
                 "sticker" -> StickerContent(m, stickerFile, busy, onOpenMedia, onAutoDownload)
                 "audio" -> VoiceContent(m, busy, scope, onOpenMedia, onTranscribe, transcriptOpen, onToggleTranscript)
-                "video" -> FileRow(Icons.Default.Videocam, "Video", m, busy, onOpenMedia, showCaptionAsName = false)
+                "video" -> VideoContent(m, busy, onOpenMedia)
                 "document" -> {
                     FileRow(Icons.Default.Description, m.text.ifEmpty { "Documento" }, m, busy, onOpenMedia, showCaptionAsName = true)
                     // Archivos que mandaste desde la PC a «Mi número»: guardarlos en Descargas con un toque
@@ -277,6 +277,14 @@ fun MessageBubble(
                         menu = false
                         onSaveSticker()
                     })
+                }
+                if (m.mediaType == "video") {
+                    m.mediaPath?.takeIf { File(it).exists() }?.let { path ->
+                        DropdownMenuItem(text = { Text("Abrir con otra app") }, onClick = {
+                            menu = false
+                            openFile(context, path, m.text.ifEmpty { null })
+                        })
+                    }
                 }
                 if (m.mediaType == "audio") {
                     DropdownMenuItem(text = { Text("Transcribir") }, onClick = {

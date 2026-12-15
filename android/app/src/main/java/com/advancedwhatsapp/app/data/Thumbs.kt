@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
+import android.media.MediaMetadataRetriever
+import android.util.Log
 import android.util.LruCache
 import com.advancedwhatsapp.app.App
 import java.io.File
@@ -12,7 +14,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Caché de miniaturas de las fotos del chat, en dos niveles:
+ * Caché de miniaturas de las fotos y los videos (un cuadro) del chat, en dos niveles:
  *  - memoria: LruCache de bitmaps ya reducidos (al volver a pasar por la burbuja no se decodifica nada);
  *  - disco: un JPEG chico por foto en data/thumbs (la original puede pesar varios MB y decodificarla en cada
  *    redibujado era lo más caro del chat). La clave incluye fecha y tamaño del archivo: si cambia, se regenera.
@@ -63,20 +65,41 @@ object Thumbs {
     }
 
     private fun generate(src: File, out: File, side: Int): Bitmap? {
+        if (Videos.isVideo(src.name)) return videoFrame(src)?.let { save(shrink(it, side), out) }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(src.path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val opts = BitmapFactory.Options().apply { inSampleSize = Photos.sampleSize(bounds.outWidth, bounds.outHeight, side) }
-        var bmp = BitmapFactory.decodeFile(src.path, opts) ?: return null
-        val big = max(bmp.width, bmp.height)
-        if (big > side) {
-            val ratio = side.toFloat() / big
-            bmp = Bitmap.createScaledBitmap(bmp, (bmp.width * ratio).roundToInt(), (bmp.height * ratio).roundToInt(), true)
-        }
+        val decoded = BitmapFactory.decodeFile(src.path, opts) ?: return null
+        val bmp = shrink(decoded, side)
         val orientation = runCatching {
             ExifInterface(src.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-        bmp = rotate(bmp, orientation)
+        return save(rotate(bmp, orientation), out)
+    }
+
+    private fun shrink(bmp: Bitmap, side: Int): Bitmap {
+        val big = max(bmp.width, bmp.height)
+        if (big <= side) return bmp
+        val ratio = side.toFloat() / big
+        return Bitmap.createScaledBitmap(bmp, (bmp.width * ratio).roundToInt(), (bmp.height * ratio).roundToInt(), true)
+    }
+
+    /** Un cuadro del video, ya derecho (el lector aplica el giro que guardó la cámara). */
+    private fun videoFrame(src: File): Bitmap? {
+        val reader = MediaMetadataRetriever()
+        return try {
+            reader.setDataSource(src.path)
+            reader.getFrameAtTime(-1)
+        } catch (e: Exception) {
+            Log.w("Thumbs", "No se pudo leer el video ${src.name}: ${e.message}")
+            null
+        } finally {
+            reader.release()
+        }
+    }
+
+    private fun save(bmp: Bitmap, out: File): Bitmap {
         runCatching {
             val tmp = File(out.path + ".tmp")
             tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }

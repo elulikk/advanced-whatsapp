@@ -1,5 +1,10 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.Thumbs
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.Image
+import android.graphics.Bitmap
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -278,6 +283,7 @@ private fun GalleryTab(jid: String, kind: String) {
     var done by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var viewer by remember { mutableStateOf<String?>(null) }
+    var video by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun loadMore() {
         if (loading || done) return
@@ -296,7 +302,13 @@ private fun GalleryTab(jid: String, kind: String) {
     /** Abre el archivo del mensaje; si todavía no se bajó, lo baja ahora (bajo demanda). */
     fun open(m: Message) {
         val local = (paths[m.id] ?: m.mediaPath)?.takeIf { File(it).exists() }
-        fun show(path: String) { if (m.mediaType == "image") viewer = path else openFile(c, path, m.text.ifEmpty { null }) }
+        fun show(path: String) {
+            when (m.mediaType) {
+                "image" -> viewer = path
+                "video" -> video = path
+                else -> openFile(c, path, m.text.ifEmpty { null })
+            }
+        }
         if (local != null) { show(local); return }
         toast(c, "Descargando…")
         scope.launch {
@@ -359,6 +371,7 @@ private fun GalleryTab(jid: String, kind: String) {
         }
     }
     viewer?.let { ImageViewer(it) { viewer = null } }
+    video?.let { VideoViewer(it, null) { video = null } }
 }
 
 /** Una celda cuadrada: miniatura de la foto (la baja si hace falta) o ícono del video. */
@@ -385,6 +398,12 @@ private fun MediaCell(m: Message, downloaded: String?, onClick: () -> Unit) {
                 model = ImageRequest.Builder(ctx).data(file).size(256).build(), contentDescription = "Foto",
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             )
+        } else if (file != null && m.mediaType == "video") {
+            val frame by produceState<Bitmap?>(Thumbs.peek(file.path), file.path) {
+                value = withContext(Dispatchers.IO) { Thumbs.load(file.path) }
+            }
+            frame?.let { Image(it.asImageBitmap(), "Video", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            PlayBadge(36)
         } else if (downloading) {
             CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
         } else {

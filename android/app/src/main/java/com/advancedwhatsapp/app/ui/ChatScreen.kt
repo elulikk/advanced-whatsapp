@@ -173,6 +173,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
     var scheduledCount by remember { mutableIntStateOf(0) }
     var askRepeat by remember { mutableStateOf(false) }   // tras elegir la hora: ¿se repite?
     var viewerImage by remember { mutableStateOf<String?>(null) }
+    var viewerVideo by rememberSaveable { mutableStateOf<String?>(null) }   // sobrevive al girar el celular
     val busyIds = remember { mutableStateOf(setOf<String>()) }
     // Lo que se está bajando solo (descarga automática): la burbuja muestra la ruedita
     val autoBusy by AutoDownload.inFlight.collectAsStateWithLifecycle()
@@ -721,6 +722,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
                                     if (m.mediaType == "image" && !yaDescargada) return@withBusy
                                     withContext(Dispatchers.Main) {
                                         if (m.mediaType == "image" || m.mediaType == "sticker") viewerImage = path
+                                        else if (m.mediaType == "video") viewerVideo = path
                                         else if (m.mediaType != "audio") openFile(context, path, m.text)
                                     }
                                 }
@@ -853,6 +855,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
         }
     }
     viewerImage?.let { ImageViewer(it) { viewerImage = null } }
+    viewerVideo?.let { VideoViewer(it, null) { viewerVideo = null } }
     when (lockDialog) {
         "new" -> NewPasswordDialog(onDone = {
             lockDialog = ""
