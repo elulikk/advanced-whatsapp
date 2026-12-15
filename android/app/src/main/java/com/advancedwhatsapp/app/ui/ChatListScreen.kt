@@ -89,6 +89,8 @@ import com.advancedwhatsapp.app.data.Chat
 import com.advancedwhatsapp.app.ai.SmartFeatures
 import com.advancedwhatsapp.app.data.ChatFilter
 import com.advancedwhatsapp.app.data.ChatTab
+import com.advancedwhatsapp.app.data.Message
+import com.advancedwhatsapp.app.data.SearchIndex
 import com.advancedwhatsapp.app.data.Db
 import com.advancedwhatsapp.app.data.Drafts
 import com.advancedwhatsapp.app.data.Organization
@@ -113,6 +115,19 @@ fun ChatListScreen(
     var searching by remember { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf(KEY_ALL) }
     var chats by remember { mutableStateOf(emptyList<Chat>()) }
+    // Mensajes que coinciden con la búsqueda, con el nombre de su chat
+    var hits by remember { mutableStateOf(emptyList<Pair<Message, String>>()) }
+    LaunchedEffect(search, ChatLock.revealed, ChatLock.hidden) {
+        if (search.trim().length < 3) {
+            hits = emptyList()
+            return@LaunchedEffect
+        }
+        delay(300)   // no por cada tecla
+        hits = withContext(Dispatchers.IO) {
+            val names = HashMap<String, String>()
+            Db.searchText(search, 40).map { m -> m to names.getOrPut(m.chatJid) { Db.getChat(m.chatJid)?.name.orEmpty() } }
+        }
+    }
     var tabs by remember { mutableStateOf(emptyList<ChatTab>()) }
     var unreadGroups by remember { mutableIntStateOf(0) }
     var managingTabs by remember { mutableStateOf(false) }
@@ -272,7 +287,7 @@ fun ChatListScreen(
                     }
                 }
             }
-            if (chats.isEmpty()) {
+            if (chats.isEmpty() && hits.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(
                         when {
@@ -297,6 +312,26 @@ fun ChatListScreen(
                         }, onMove = { tabId ->
                             scope.launch(Dispatchers.IO) { Db.moveChatToTab(chat.jid, tabId) }
                         })
+                    }
+                    if (hits.isNotEmpty()) {
+                        item(key = "mensajes") {
+                            Text("Mensajes", color = C.ember, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 4.dp))
+                        }
+                        items(hits, key = { "m:" + it.first.id }) { (m, name) ->
+                            Column(Modifier.fillMaxWidth().clickable {
+                                SearchIndex.focus[m.chatJid] = m.id
+                                onOpen(m.chatJid)
+                            }.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                                Row {
+                                    Text(name, color = C.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+                                    Text(chatTime(m.timestamp), color = C.text3, fontSize = 12.sp)
+                                }
+                                val body = remember(m.id, search) {
+                                    SearchIndex.snippet(listOfNotNull(m.text, m.transcript, m.imageOcr, m.imageDesc).filter { it.isNotBlank() }.joinToString(" · "), search)
+                                }
+                                Text((if (m.fromMe) "Yo: " else "") + body, color = C.text2, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
             }

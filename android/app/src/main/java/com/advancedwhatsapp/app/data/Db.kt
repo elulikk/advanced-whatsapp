@@ -214,6 +214,7 @@ object Db {
             }
         }
         ensureExtras(db)
+        SearchIndex.create(db)   // después de las columnas que agrega ensureExtras
         mergeLidDuplicates(db, null)
         recomputeUnread()
     }
@@ -461,6 +462,39 @@ object Db {
         q += " ORDER BY timestamp DESC LIMIT $scan"
         return db.rawQuery(q, args.toTypedArray()).use { c -> buildList { while (c.moveToNext()) add(c.toMessage()) } }
     }
+
+    /** Completa el índice de búsqueda con los mensajes anteriores. Bloqueante, en segundo plano. */
+    fun fillSearchIndex() = SearchIndex.fill(db)
+
+    /** Los mensajes más nuevos que coinciden con la consulta del índice, sin los chats de [skip]. */
+    fun matchMessages(fts: String, skip: Collection<String>, limit: Int): List<Message> {
+        val args = mutableListOf(fts)
+        var q = "SELECT m.* FROM messages m JOIN fts_ids f ON f.id = m.id " +
+            "WHERE f.docid IN (SELECT docid FROM messages_fts WHERE messages_fts MATCH ?) AND COALESCE(m.media_type, 'text') != 'revoked'"
+        if (skip.isNotEmpty()) {
+            q += " AND m.chat_jid NOT IN (${skip.joinToString(",") { "?" }})"
+            args += skip
+        }
+        q += " ORDER BY m.timestamp DESC LIMIT $limit"
+        return db.rawQuery(q, args.toTypedArray()).use { c -> buildList { while (c.moveToNext()) add(c.toMessage()) } }
+    }
+
+    /** Búsqueda de la lista de chats: mensajes con todas las palabras, sin chats bloqueados ni ocultos sin mostrar. */
+    fun searchText(query: String, limit: Int): List<Message> {
+        val skip = ChatLock.locked + (if (ChatLock.revealed) emptySet() else ChatLock.hidden)
+        if (SearchIndex.ready) return SearchIndex.ftsQuery(query)?.let { matchMessages(it, skip, limit) }.orEmpty()
+        val words = SearchIndex.words(query).map { SearchIndex.fold(it) }
+        val longest = SearchIndex.words(query).maxByOrNull { it.length } ?: return emptyList()
+        return searchMessages(listOf(longest), limit * 6).filter { m ->
+            val hay = SearchIndex.fold("${m.text} ${m.transcript.orEmpty()} ${m.imageDesc.orEmpty()} ${m.imageOcr.orEmpty()}")
+            m.chatJid !in skip && words.all { it in hay }
+        }.take(limit)
+    }
+
+    /** Cuántos mensajes del chat son de esa hora o posteriores (para cargar hasta un resultado de búsqueda). */
+    fun countSince(jid: String, ts: Long): Int =
+        db.rawQuery("SELECT COUNT(*) FROM messages WHERE chat_jid = ? AND timestamp >= ?", arrayOf(jid, ts.toString()))
+            .use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
 
     fun getContacts(search: String = ""): List<Contact> {
         val args = mutableListOf<String>()

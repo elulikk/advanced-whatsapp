@@ -2,6 +2,12 @@
 
 Tiniebla Studio — San Martín de los Andes, Argentina
 
+## 0.6.23
+
+- La búsqueda de arriba ahora encuentra mensajes además de chats: por texto, por lo que dice un audio transcripto o por
+  lo escrito en una foto. Tocás el resultado y vas a ese mensaje.
+- Es instantánea aunque haya muchísimos mensajes (índice nuevo, que se arma solo en segundo plano).
+
 ## 0.6.22
 
 - «Leer texto» en las fotos: saca lo que dicen sin IA ni clave, en el propio celular. En Ajustes podés hacer que las lea

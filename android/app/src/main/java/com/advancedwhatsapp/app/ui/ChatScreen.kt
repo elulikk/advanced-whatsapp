@@ -133,6 +133,7 @@ import com.advancedwhatsapp.app.data.Albums
 import com.advancedwhatsapp.app.data.AutoDownload
 import com.advancedwhatsapp.app.data.Chat
 import com.advancedwhatsapp.app.data.Db
+import com.advancedwhatsapp.app.data.SearchIndex
 import com.advancedwhatsapp.app.data.Downloads
 import com.advancedwhatsapp.app.data.Drafts
 import com.advancedwhatsapp.app.data.Extras
@@ -678,6 +679,20 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
                 },
                 onUnpin = { pin -> scope.launch(Dispatchers.IO) { Extras.pin(pin, false) } },
             )
+            // Se llegó desde un resultado de búsqueda: cargar hasta ese mensaje y mostrarlo
+            val target = SearchIndex.focus[jid]
+            LaunchedEffect(target, messages) {
+                if (target == null || messages.isEmpty()) return@LaunchedEffect
+                val idx = messages.asReversed().indexOfFirst { it.id == target }
+                if (idx >= 0) {
+                    delay(250)   // después del scroll al último que hace la carga inicial
+                    listState.scrollToItem(idx)
+                    SearchIndex.focus.remove(jid)
+                } else {
+                    val needed = withContext(Dispatchers.IO) { Db.getMessage(target)?.let { Db.countSince(jid, it.timestamp) } }
+                    if (needed == null || needed <= limit) SearchIndex.focus.remove(jid) else limit = needed + 20
+                }
+            }
             // Fotos seguidas del mismo remitente: un solo globo, como WhatsApp
             val albums = remember(messages) { Albums.group(messages) }
             LazyColumn(

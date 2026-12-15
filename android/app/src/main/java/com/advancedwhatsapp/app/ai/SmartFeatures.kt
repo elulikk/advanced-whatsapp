@@ -2,6 +2,8 @@ package com.advancedwhatsapp.app.ai
 
 import com.advancedwhatsapp.app.Prefs
 import com.advancedwhatsapp.app.data.Chat
+import com.advancedwhatsapp.app.data.ChatLock
+import com.advancedwhatsapp.app.data.SearchIndex
 import com.advancedwhatsapp.app.data.Db
 import com.advancedwhatsapp.app.data.Message
 import java.text.Normalizer
@@ -484,7 +486,10 @@ object SmartFeatures {
     fun searchCandidates(terms: List<String>, limit: Int = SEARCH_CANDIDATES, scan: Int = 600): List<Message> {
         val stems = terms.filter { it.isNotEmpty() }.map { stem(it) }.distinct()
         if (stems.isEmpty()) return emptyList()
-        return Db.searchMessages(stems.map { it.replace('n', '_') }, scan)   // «_» deja pasar la ñ
+        val fts = if (SearchIndex.ready) SearchIndex.ftsQuery(stems.joinToString(" "), any = true) else null
+        val found = if (fts != null) Db.matchMessages(fts, ChatLock.locked, scan)
+            else Db.searchMessages(stems.map { it.replace('n', '_') }, scan)   // «_» deja pasar la ñ
+        return found
             .map { m ->
                 val hay = stripAccents("${m.text} ${m.transcript.orEmpty()} ${m.imageDesc.orEmpty()} ${m.imageOcr.orEmpty()}").lowercase()
                 Triple(stems.count { it in hay }, m.timestamp, m)

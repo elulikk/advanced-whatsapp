@@ -22,6 +22,11 @@ class App : Application() {
             // Recordatorios creados desde fechas detectadas: las alarmas se pierden al reiniciar el teléfono
             kotlin.concurrent.thread { logged("App") { com.advancedwhatsapp.app.data.Reminders.rescheduleAll() } }
             startUpdateChecks()
+            // Índice de búsqueda: lo anterior se completa de a poco, sin competir con el arranque
+            kotlin.concurrent.thread(isDaemon = true, name = "search-index", priority = Thread.MIN_PRIORITY) {
+                runCatching { Thread.sleep(8_000) }   // esperable: interrumpir la espera no es un error
+                logged("SearchIndex") { Db.fillSearchIndex() }
+            }
         }
     }
 
