@@ -111,8 +111,10 @@ jobs:
       - name: Comprobar la firma del APK
         run: |
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
-          firma="$("$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-arm64-v8a-release.apk \
-            | sed -n 's/^Signer #1 certificate SHA-256 digest: *//p')"
+          echo "apksigner: $apksigner"
+          salida="$("$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-arm64-v8a-release.apk 2>&1)" || true
+          echo "$salida"
+          firma="$(echo "$salida" | sed -n 's/^Signer.*certificate SHA-256 digest: *//p' | head -1)"
           if [ "$firma" != "$FIRMA_ESPERADA" ]; then
             echo "::error::El APK salió firmado con otra clave ($firma): no se publica."
             exit 1
