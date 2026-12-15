@@ -112,7 +112,8 @@ object Db {
     private val RESERVED_TAB_NAMES = listOf("todos", "no leídos", "grupos")
 
     fun init(c: Context) {
-        helper = object : SQLiteOpenHelper(c, "magsapp.db", null, 4) {
+        val name = c.getDatabasePath(DbFiles.NAME).parentFile?.let { DbFiles.migrate(it) } ?: DbFiles.NAME
+        helper = object : SQLiteOpenHelper(c, name, null, 4) {
             override fun onConfigure(d: SQLiteDatabase) {
                 d.enableWriteAheadLogging()
             }
