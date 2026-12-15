@@ -44,6 +44,9 @@
   como estaba y ofrece el actualizador de emergencia `ACTUALIZAR_ADVANCEDWHATSAPP.bat`. Si ya se bajó y falta reiniciar, lo avisa.
 - **El APK de Android se compila y se publica solo** (GitHub Actions) cada vez que llega a `main` un cambio de la app de
   Android o del gateway, así el botón «Actualizar Advanced WhatsApp» del celular siempre encuentra la versión nueva.
+- **Mensajes nuevos mientras leés más arriba** (PC): si subiste a leer algo viejo y llegan mensajes, el botón «↓»
+  muestra un globito con cuántos llegaron, como en WhatsApp, en vez de que pasen desapercibidos. Tocarlo (o bajar
+  hasta el final) te lleva a lo último y el contador se va.
 - **«N mensajes no leídos» al abrir un chat** (PC): como en WhatsApp, una marca separa lo que ya habías visto de lo
   nuevo y el chat arranca ahí, en vez de saltar al último mensaje y obligarte a subir buscando dónde habías quedado.
   Si son muchos, se cargan todos los que hagan falta (hasta 200). Desaparece al contestar o al cambiar de chat.

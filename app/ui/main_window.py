@@ -623,6 +623,8 @@ class MainWindow(QMainWindow):
 
         if active_chat and (active_chat.get("jid") == chat_jid or (chat_jid and chat_jid.startswith(active_chat.get("jid").split("@")[0]))):
             self.chat_view_panel.refresh_messages(scroll_to_bottom=False)
+            if data.get("is_new") and not data.get("from_me"):
+                self.chat_view_panel.note_incoming_message()
             # Mensaje que llega al chat que estás mirando: queda leído (como en la app oficial)
             if self._is_viewing_chat(active_chat.get("jid")) and not data.get("from_me"):
                 newly = mark_chat_as_read(active_chat.get("jid"))

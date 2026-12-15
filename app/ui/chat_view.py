@@ -694,6 +694,18 @@ class ChatViewPanel(QWidget):
         """)
         self.btn_bottom.setVisible(False)
         self.btn_bottom.clicked.connect(self._jump_to_bottom)
+        # Contador de mensajes que llegaron mientras leías más arriba (como el globito de WhatsApp)
+        self._new_below = 0
+        self.lbl_new_below = QLabel(self.txt_messages)
+        self.lbl_new_below.setAlignment(Qt.AlignCenter)
+        self.lbl_new_below.setFixedHeight(18)
+        self.lbl_new_below.setMinimumWidth(18)
+        self.lbl_new_below.setCursor(Qt.PointingHandCursor)
+        self.lbl_new_below.setStyleSheet(
+            f"QLabel {{ background-color: {C['accent']}; color: {C['on_accent']}; border-radius: 9px;"
+            f" font-size: 10px; font-weight: 600; padding: 0 5px; }}")
+        self.lbl_new_below.setVisible(False)
+        self.lbl_new_below.mousePressEvent = lambda _e: self._jump_to_bottom()
         self.txt_messages.installEventFilter(self)
         self.txt_messages.viewport().installEventFilter(self)
         self.txt_messages.viewport().setAcceptDrops(True)
@@ -1169,6 +1181,8 @@ class ChatViewPanel(QWidget):
         self.gateway.send_read_receipts(jid, [mid for mid, _ in newly_read])
         self._messages_limit = 40
         self._set_unread_marker(prev_jid != jid, unread, [mid for mid, _ in newly_read])
+        if prev_jid != jid:
+            self._set_new_below(0)   # el contador es del chat que dejaste
         self._apply_chat_tags(refresh=False)
         self.refresh_messages(scroll_to_bottom=True)
         self.input_text.setFocus()
@@ -2090,6 +2104,8 @@ class ChatViewPanel(QWidget):
             sb.setValue(sb.maximum())
         elif self._pending_restore is not None:
             sb.setValue(min(self._pending_restore, sb.maximum()))
+        if self._follow_bottom and self._new_below:
+            self._set_new_below(0)
 
     def _voice_rel_x(self, pos):
         """X relativa dentro de la imagen de una nota de voz bajo `pos`, o None si no hay nota ahí."""
@@ -2168,6 +2184,32 @@ class ChatViewPanel(QWidget):
         self._follow_bottom = True
         self._scroll_to_bottom()
         self.btn_bottom.setVisible(False)
+        self._set_new_below(0)
+
+    def note_incoming_message(self):
+        """Llegó un mensaje ajeno al chat abierto: si estás leyendo más arriba, se suma al globito del botón «↓»."""
+        if self.current_chat and not self._follow_bottom:
+            self._set_new_below(self._new_below + 1)
+
+    def _set_new_below(self, n: int):
+        self._new_below = max(0, n)
+        visible = self._new_below > 0 and not self.btn_bottom.isHidden()
+        if visible:
+            self.lbl_new_below.setText("99+" if self._new_below > 99 else str(self._new_below))
+            self.lbl_new_below.adjustSize()
+            self._place_new_below()
+            self.lbl_new_below.raise_()
+            self.btn_bottom.setToolTip("1 mensaje nuevo" if self._new_below == 1
+                                       else f"{self._new_below} mensajes nuevos")
+        else:
+            self.btn_bottom.setToolTip("Ir a los mensajes más recientes")
+        self.lbl_new_below.setVisible(visible)
+
+    def _place_new_below(self):
+        # Arriba a la derecha del botón, centrado sobre él
+        b = self.btn_bottom.geometry()
+        w = self.lbl_new_below.width()
+        self.lbl_new_below.move(b.x() + (b.width() - w) // 2, b.y() - self.lbl_new_below.height() + 4)
 
     def _on_value_changed(self, value: int):
         if self._rebuilding:
@@ -2175,6 +2217,10 @@ class ChatViewPanel(QWidget):
         sb = self.txt_messages.verticalScrollBar()
         self._follow_bottom = value >= sb.maximum() - 40
         self.btn_bottom.setVisible(bool(self.current_chat) and not self._follow_bottom)
+        if self._follow_bottom and self._new_below:
+            self._set_new_below(0)   # llegaste al final: ya los viste
+        elif self.btn_bottom.isHidden():
+            self.lbl_new_below.setVisible(False)
 
     def _on_range_changed(self, lo: int, hi: int):
         """El contenido cambió de altura (fotos que cargan, mensajes nuevos): mantener la posición."""
@@ -2270,6 +2316,7 @@ class ChatViewPanel(QWidget):
             return True
         if obj is self.txt_messages and etype == QEvent.Resize:
             self.btn_bottom.move(self.txt_messages.width() - 54, self.txt_messages.height() - 54)
+            self._place_new_below()
         elif obj is self.txt_messages.viewport() and event.type() == QEvent.MouseButtonPress                 and event.button() == Qt.LeftButton:
             pos = event.position().toPoint()
             self._voice_click_frac = self._wave_fraction_at(pos)
