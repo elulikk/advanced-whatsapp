@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.media.MediaMetadataRetriever
-import android.util.Log
 import android.util.LruCache
 import com.advancedwhatsapp.app.App
 import java.io.File
@@ -92,7 +91,7 @@ object Thumbs {
             reader.setDataSource(src.path)
             reader.getFrameAtTime(-1)
         } catch (e: Exception) {
-            Log.w("Thumbs", "No se pudo leer el video ${src.name}: ${e.message}")
+            AwLog.w("Thumbs", "No se pudo leer el video ${src.name}: ${e.message}")
             null
         } finally {
             reader.release()

@@ -1,7 +1,7 @@
 package com.advancedwhatsapp.app.ai
 
+import com.advancedwhatsapp.app.data.AwLog
 import com.advancedwhatsapp.app.notify.Notifier
-import android.util.Log
 import com.advancedwhatsapp.app.Prefs
 import com.advancedwhatsapp.app.data.Actions
 import com.advancedwhatsapp.app.data.Db
@@ -50,7 +50,7 @@ object AutoTranscriber {
                 val t = AiService.transcribe(File(path))
                 Db.setTranscript(id, t.ifEmpty { "(sin voz reconocible)" })
             } catch (e: Exception) {
-                Log.w(TAG, "No se pudo transcribir $id: ${e.message}")
+                AwLog.w(TAG, "No se pudo transcribir $id: ${e.message}")
                 markFailed(id)
             } finally {
                 synchronized(inFlight) { inFlight.remove(id) }
@@ -69,7 +69,7 @@ object AutoTranscriber {
                 val since = System.currentTimeMillis() / 1000 - BACKLOG_DAYS * 86400
                 Db.audiosPendingTranscript(since, BACKLOG_LIMIT).forEach { enqueue(it.id) }
             } catch (e: Exception) {
-                Log.w(TAG, "Pendientes: ${e.message}")
+                AwLog.w(TAG, "Pendientes: ${e.message}")
             }
         }
     }

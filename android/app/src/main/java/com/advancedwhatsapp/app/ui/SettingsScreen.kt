@@ -60,7 +60,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onExtras: () -> Unit = {}, onPrivacy: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit, onExtras: () -> Unit = {}, onPrivacy: () -> Unit = {}, onAbout: () -> Unit = {}) {
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
     val conn by AppState.connection.collectAsStateWithLifecycle()
@@ -247,7 +247,8 @@ fun SettingsScreen(onBack: () -> Unit, onExtras: () -> Unit = {}, onPrivacy: () 
 
             UpdateSettings()
 
-            Text("Versión ${BuildConfig.VERSION_NAME}", color = C.text3, fontSize = 12.sp)
+            OutlinedButton(onClick = onAbout, modifier = Modifier.fillMaxWidth()) { Text("Acerca de, novedades y registro") }
+            Text("Versión ${BuildConfig.VERSION_NAME} · Tiniebla Studio", color = C.text3, fontSize = 12.sp)
         }
     }
 

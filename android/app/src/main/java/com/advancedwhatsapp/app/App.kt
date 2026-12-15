@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app
 
+import com.advancedwhatsapp.app.data.AwLog
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
@@ -12,6 +13,7 @@ class App : Application() {
         super.onCreate()
         instance = this
         Prefs.init(this)
+        startLog()
         // El proceso :node no usa base de datos ni canales
         if (isMainProcess()) {
             Db.init(this)
@@ -19,6 +21,26 @@ class App : Application() {
             // Recordatorios creados desde fechas detectadas: las alarmas se pierden al reiniciar el teléfono
             kotlin.concurrent.thread { runCatching { com.advancedwhatsapp.app.data.Reminders.rescheduleAll() } }
             startUpdateChecks()
+        }
+    }
+
+    /** Registro por día (data/AwLog.kt) y anotado de los errores que tumban la app, en los dos procesos. */
+    private fun startLog() {
+        val logs = File(dataDir, "logs")
+        AwLog.init(logs)
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            AwLog.crash("Crash", error)
+            previous?.uncaughtException(thread, error)
+        }
+        if (!isMainProcess()) return
+        AwLog.i("App", "Arranca la app ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        kotlin.concurrent.thread(isDaemon = true, name = "log-prune") {
+            try {
+                AwLog.prune(logs)
+            } catch (e: Exception) {
+                AwLog.w("App", "No se pudieron borrar los registros viejos: ${e.message}")
+            }
         }
     }
 

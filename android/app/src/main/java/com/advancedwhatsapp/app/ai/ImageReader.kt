@@ -1,7 +1,7 @@
 package com.advancedwhatsapp.app.ai
 
+import com.advancedwhatsapp.app.data.AwLog
 import android.graphics.Bitmap
-import android.util.Log
 import com.advancedwhatsapp.app.Prefs
 import com.advancedwhatsapp.app.data.Db
 import com.advancedwhatsapp.app.data.Photos
@@ -79,7 +79,7 @@ object ImageReader {
                     Db.setImageRead(id, desc, ocr)
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "No se pudo leer $id: ${e.message}")
+                AwLog.w(TAG, "No se pudo leer $id: ${e.message}")
                 if (auto) markFailed(id)
                 _errors.update { it + (id to (e.message ?: "error").lineSequence().first().take(160)) }
             } finally {
@@ -99,7 +99,7 @@ object ImageReader {
                 val since = System.currentTimeMillis() / 1000 - BACKLOG_DAYS * 86400
                 Db.imagesPendingRead(since, BACKLOG_LIMIT).forEach { autoEnqueue(it.id) }
             } catch (e: Exception) {
-                Log.w(TAG, "Pendientes: ${e.message}")
+                AwLog.w(TAG, "Pendientes: ${e.message}")
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.gateway
 
+import com.advancedwhatsapp.app.data.AwLog
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -13,7 +14,6 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.Process
-import android.util.Log
 import com.advancedwhatsapp.app.App
 import com.advancedwhatsapp.app.AppState
 import com.advancedwhatsapp.app.Prefs
@@ -48,7 +48,7 @@ class GatewayService : Service() {
 
         // Android vuelve a crear el servicio solo mientras siga el bind
         override fun onServiceDisconnected(name: ComponentName?) {
-            Log.w(TAG, "El proceso de Node terminó; Android lo reinicia.")
+            AwLog.w(TAG, "El proceso de Node terminó; Android lo reinicia.")
         }
     }
 
@@ -60,7 +60,7 @@ class GatewayService : Service() {
         )
         // Al iniciar: el globo del ícono se recalcula desde lo realmente sin leer
         scope.launch { runCatching { Db.recomputeUnread(); Notifier.sync() } }
-        runCatching { webhook.start() }.onFailure { Log.e(TAG, "No se pudo abrir el webhook", it) }
+        runCatching { webhook.start() }.onFailure { AwLog.e(TAG, "No se pudo abrir el webhook", it) }
         bindNode()
         applyWakeLock()
         scope.launch { watchdog() }
@@ -151,7 +151,7 @@ class GatewayService : Service() {
 
     private fun killNode() {
         val pid = runCatching { File(App.dataDir, NodeService.PID_FILE).readText().trim().toInt() }.getOrNull() ?: return
-        Log.w(TAG, "El gateway no responde; se reinicia el proceso $pid.")
+        AwLog.w(TAG, "El gateway no responde; se reinicia el proceso $pid.")
         Process.killProcess(pid)
     }
 

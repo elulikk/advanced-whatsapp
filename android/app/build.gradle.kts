@@ -12,8 +12,8 @@ android {
         applicationId = "com.advancedwhatsapp.app"
         minSdk = 29          // Android 10: primera versión que graba OGG/Opus (notas de voz de WhatsApp)
         targetSdk = 34
-        versionCode = 24
-        versionName = "0.6.15"
+        versionCode = 25
+        versionName = "0.6.16"
         externalNativeBuild {
             cmake {
                 cppFlags += "-std=c++17"

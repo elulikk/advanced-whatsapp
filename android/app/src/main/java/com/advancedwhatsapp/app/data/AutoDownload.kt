@@ -2,7 +2,6 @@ package com.advancedwhatsapp.app.data
 
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.util.Log
 import com.advancedwhatsapp.app.App
 import com.advancedwhatsapp.app.Prefs
 import com.advancedwhatsapp.app.gateway.GatewayException
@@ -100,7 +99,7 @@ object AutoDownload {
             try {
                 Actions.downloadMedia(m)
             } catch (e: Exception) {
-                Log.w(TAG, "No se pudo bajar ${m.id} (${m.mediaType}): ${e.message}")
+                AwLog.w(TAG, "No se pudo bajar ${m.id} (${m.mediaType}): ${e.message}")
                 // El gateway todavía no atendía: se puede volver a intentar cuando se vea de nuevo
                 if (e is GatewayException && e.unreachable) tried.remove(m.id)
             } finally {
@@ -115,7 +114,7 @@ object AutoDownload {
         try {
             Db.getMessage(id)?.let { request(it) }
         } catch (e: Exception) {
-            Log.w(TAG, "No se pudo encolar $id: ${e.message}")
+            AwLog.w(TAG, "No se pudo encolar $id: ${e.message}")
         }
     }
 }

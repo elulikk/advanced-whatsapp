@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.notify
 
+import com.advancedwhatsapp.app.data.AwLog
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
@@ -7,7 +8,6 @@ import android.content.Intent
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import com.advancedwhatsapp.app.AppState
 import com.advancedwhatsapp.app.Prefs
@@ -54,7 +54,7 @@ class WaNotificationSilencer : NotificationListenerService() {
     private fun hide(sbn: StatusBarNotification) {
         runCatching {
             if (sbn.isOngoing) snoozeNotification(sbn.key, SNOOZE_MS) else cancelNotification(sbn.key)
-        }.onFailure { Log.w(TAG, "No se pudo ocultar: ${it.message}") }
+        }.onFailure { AwLog.w(TAG, "No se pudo ocultar: ${it.message}") }
     }
 
     private fun active() = Prefs.replaceWaNotifications && AppState.connection.value.isConnected

@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.AwLog
 import android.graphics.Bitmap
 import android.view.Gravity
 import android.widget.FrameLayout
@@ -185,7 +186,7 @@ fun VideoViewer(path: String, name: String?, onClose: () -> Unit) {
                             controls = true
                         }
                         v.setOnErrorListener { _, what, extra ->
-                            android.util.Log.w("VideoViewer", "No se pudo reproducir $path: $what/$extra")
+                            AwLog.w("VideoViewer", "No se pudo reproducir $path: $what/$extra")
                             failed = true
                             playing = false
                             true

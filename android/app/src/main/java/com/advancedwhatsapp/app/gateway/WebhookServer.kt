@@ -1,6 +1,6 @@
 package com.advancedwhatsapp.app.gateway
 
-import android.util.Log
+import com.advancedwhatsapp.app.data.AwLog
 import com.advancedwhatsapp.app.App
 import com.advancedwhatsapp.app.AppState
 import com.advancedwhatsapp.app.Prefs
@@ -67,7 +67,7 @@ class WebhookServer {
                     flush()
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Conexión fallida: ${e.message}")
+                AwLog.w(TAG, "Conexión fallida: ${e.message}")
             }
         }
     }
@@ -100,20 +100,20 @@ class WebhookServer {
         // Cuerpo cortado a la mitad: 500 para que el gateway lo reintente (antes se tomaba como JSON vacío,
         // se respondía 200 y el mensaje se perdía). JSON roto: 400 y el gateway lo guarda en outbox_rechazados.jsonl.
         if (read < length) {
-            Log.w(TAG, "Cuerpo incompleto en $path: $read de $length bytes")
+            AwLog.w(TAG, "Cuerpo incompleto en $path: $read de $length bytes")
             return 500
         }
         val text = String(buf, 0, read, Charsets.UTF_8)
         val data = if (text.isBlank()) JSONObject() else try {
             JSONObject(text)
         } catch (e: Exception) {
-            Log.w(TAG, "JSON inválido en $path: ${text.take(200)}")
+            AwLog.w(TAG, "JSON inválido en $path (${text.length} caracteres)")
             return 400
         }
         return try {
             handle(path, data)
         } catch (e: Exception) {
-            Log.e(TAG, "Error en $path", e)
+            AwLog.e(TAG, "Error en $path", e)
             500
         }
     }

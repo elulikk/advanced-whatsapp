@@ -1,12 +1,12 @@
 package com.advancedwhatsapp.app.gateway
 
+import com.advancedwhatsapp.app.data.AwLog
 import android.app.Service
 import android.content.Intent
 import android.os.Binder
 import android.os.IBinder
 import android.os.Process
 import android.system.Os
-import android.util.Log
 import com.advancedwhatsapp.app.App
 import com.advancedwhatsapp.app.BuildConfig
 import java.io.File
@@ -40,6 +40,7 @@ class NodeService : Service() {
         Thread(null, {
             try {
                 val dir = prepareGateway()
+                AwLog.rotateGateway(File(App.dataDir, "gateway.log"), File(App.dataDir, "logs"))
                 File(App.dataDir, PID_FILE).writeText(Process.myPid().toString())
                 Os.setenv("HOME", App.dataDir.path, true)
                 Os.setenv("TMPDIR", cacheDir.path, true)
@@ -51,9 +52,9 @@ class NodeService : Service() {
                 val code = NodeBridge.startNode(
                     arrayOf("node", "--max-old-space-size=512", File(dir, "android_main.mjs").path)
                 )
-                Log.w(TAG, "Node terminó con código $code")
+                AwLog.w(TAG, "Node terminó con código $code")
             } catch (e: Throwable) {
-                Log.e(TAG, "No se pudo iniciar Node", e)
+                AwLog.e(TAG, "No se pudo iniciar Node", e)
             }
             exitProcess(0)
         }, "node", 64L * 1024 * 1024).start()

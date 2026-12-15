@@ -131,6 +131,11 @@ object Prefs {
         get() = p.getBoolean("auto_download_video", true)
         set(v) = p.edit().putBoolean("auto_download_video", v).apply()
 
+    /** Última versión cuyas «Novedades» ya se mostraron. */
+    var lastSeenVersion: String
+        get() = p.getString("last_seen_version", null).orEmpty()
+        set(v) = p.edit().putString("last_seen_version", v).apply()
+
     /** Tarjeta con título, descripción e imagen de los links. */
     var linkPreviews: Boolean
         get() = p.getBoolean("link_previews", true)
