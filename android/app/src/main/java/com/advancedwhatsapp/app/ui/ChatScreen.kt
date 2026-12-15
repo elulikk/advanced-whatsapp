@@ -45,7 +45,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -121,7 +120,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import coil.compose.AsyncImage
 import com.advancedwhatsapp.app.AppState
 import com.advancedwhatsapp.app.Prefs
 import com.advancedwhatsapp.app.ai.AiService
@@ -137,6 +135,7 @@ import com.advancedwhatsapp.app.data.Db
 import com.advancedwhatsapp.app.data.Downloads
 import com.advancedwhatsapp.app.data.Extras
 import com.advancedwhatsapp.app.data.Message
+import com.advancedwhatsapp.app.data.PhotoQueue
 import com.advancedwhatsapp.app.data.Photos
 import com.advancedwhatsapp.app.data.Scheduled
 import com.advancedwhatsapp.app.notify.Notifier
@@ -348,26 +347,46 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
         }
     }
 
-    // Selectores de archivos: se copian a la app y se envían
-    fun sendPicked(uri: Uri?, kind: String?) {
-        uri ?: return
-        if (scheduleIsPast()) return
+    // Selectores de archivos: se copian a la app y se envían en orden; el texto y la respuesta van con el primero
+    fun sendPicked(uris: List<Uri>, kind: String?) {
+        if (uris.isEmpty() || scheduleIsPast()) return
         val at = scheduleAt
         val caption = draft.trim()
         val quoted = replyTo
+        val repeat = Extras.nextRepeat
         draft = ""
         replyTo = null
         scheduleAt = null
-        runTask {
-            val mime = context.contentResolver.getType(uri)
-            val (file, name) = Actions.importUri(uri)
-            val k = kind ?: if (mime?.startsWith("video/") == true) "video" else "image"
-            Actions.sendFile(jid, file, k, caption, name, mime, quoted, at)
-            confirmScheduled(at)
+        scope.launch(Dispatchers.IO) {
+            var sent = 0
+            try {
+                uris.forEach { uri ->
+                    val mime = context.contentResolver.getType(uri)
+                    val (file, name) = Actions.importUri(uri)
+                    val k = kind ?: if (mime?.startsWith("video/") == true) "video" else "image"
+                    if (at != null) Extras.nextRepeat = repeat   // cada envío programado la consume
+                    Actions.sendFile(jid, file, k, if (sent == 0) caption else "", name, mime, quoted.takeIf { sent == 0 }, at)
+                    sent++
+                }
+                confirmScheduled(at)
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    if (sent == 0) {
+                        if (draft.isEmpty()) draft = caption
+                        replyTo = quoted
+                        scheduleAt = at
+                        notifyError(e.message)
+                    } else {
+                        notifyError("Salieron $sent de ${uris.size}: ${e.message}")
+                    }
+                }
+            }
         }
     }
-    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { sendPicked(it, null) }
-    val pickDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { sendPicked(it, "document") }
+    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(PhotoQueue.MAX)) {
+        sendPicked(it.take(PhotoQueue.MAX), null)
+    }
+    val pickDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { sendPicked(listOfNotNull(it), "document") }
 
     // Imagen en el portapapeles: se ofrece pegarla como si se hubiera adjuntado
     DisposableEffect(owner) {
@@ -389,7 +408,8 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
 
     // Cámara: Android puede cerrar esta pantalla mientras la cámara está abierta, por eso las rutas se guardan
     var cameraFile by rememberSaveable { mutableStateOf<String?>(null) }
-    var photoToSend by rememberSaveable { mutableStateOf<String?>(null) }
+    var photoQueue by rememberSaveable { mutableStateOf("") }   // las fotos de la vista previa (ver data/PhotoQueue.kt)
+    var preparingPhoto by remember { mutableStateOf(false) }
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val path = cameraFile ?: return@rememberLauncherForActivityResult
         cameraFile = null
@@ -397,9 +417,14 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
             File(path).delete()
             return@rememberLauncherForActivityResult
         }
+        preparingPhoto = true
         runTask {
-            Photos.prepare(File(path))
-            withContext(Dispatchers.Main) { photoToSend = path }
+            try {
+                Photos.prepare(File(path))
+                withContext(Dispatchers.Main) { photoQueue = PhotoQueue.add(photoQueue, path) }
+            } finally {
+                withContext(Dispatchers.Main) { preparingPhoto = false }
+            }
         }
     }
 
@@ -434,7 +459,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
                 file.delete()
                 throw e
             }
-            withContext(Dispatchers.Main) { photoToSend = file.path }
+            withContext(Dispatchers.Main) { photoQueue = PhotoQueue.add(photoQueue, file.path) }
         }
     }
 
@@ -479,30 +504,45 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
         }
     }
 
-    fun discardPhoto(path: String) {
-        photoToSend = null
-        File(path).delete()
+    fun discardPhotos(paths: List<String>) {
+        paths.forEach {
+            photoQueue = PhotoQueue.remove(photoQueue, it)
+            File(it).delete()
+        }
     }
 
-    fun sendPhoto(path: String, caption: String) {
-        if (scheduleIsPast()) return
+    /** Manda las fotos en orden; el texto y la respuesta van con la primera. */
+    fun sendPhotos(paths: List<String>, caption: String) {
+        if (paths.isEmpty() || scheduleIsPast()) return
         val at = scheduleAt
         val quoted = replyTo
-        photoToSend = null
+        val repeat = Extras.nextRepeat
+        photoQueue = ""
         draft = ""
         replyTo = null
         scheduleAt = null
         scope.launch(Dispatchers.IO) {
+            var sent = 0
             try {
-                Actions.sendFile(jid, File(path), "image", caption.trim(), File(path).name, "image/jpeg", quoted, at)
+                paths.forEach { path ->
+                    if (at != null) Extras.nextRepeat = repeat   // cada envío programado la consume
+                    Actions.sendFile(
+                        jid, File(path), "image", if (sent == 0) caption.trim() else "", File(path).name, "image/jpeg",
+                        quoted.takeIf { sent == 0 }, at,
+                    )
+                    sent++
+                }
                 confirmScheduled(at)
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    draft = caption
-                    replyTo = quoted
+                    if (sent == 0) {
+                        draft = caption
+                        replyTo = quoted
+                    }
                     scheduleAt = at
-                    photoToSend = path   // la foto no se pierde: queda lista para reintentar
-                    notifyError(e.message)
+                    // Las que no salieron no se pierden: quedan listas para reintentar
+                    photoQueue = PhotoQueue.join(paths.drop(sent) + PhotoQueue.list(photoQueue))
+                    notifyError(if (sent == 0) e.message else "Salieron $sent de ${paths.size} fotos: ${e.message}")
                 }
             }
         }
@@ -577,15 +617,15 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
             )
         },
     ) { pad ->
-        photoToSend?.let { path ->
+        val photos = PhotoQueue.list(photoQueue)
+        if (photos.isNotEmpty()) {
             PhotoPreview(
-                path = path, initialCaption = draft, scheduled = scheduleAt != null, modifier = Modifier.padding(pad),
-                onCancel = { discardPhoto(path) },
-                onRetake = {
-                    discardPhoto(path)
-                    openCamera()
-                },
-                onSend = { caption -> sendPhoto(path, caption) },
+                paths = photos, initialCaption = draft, scheduled = scheduleAt != null, preparing = preparingPhoto,
+                modifier = Modifier.padding(pad),
+                onCancel = { discardPhotos(photos) },
+                onRemove = { discardPhotos(listOf(it)) },
+                onAddAnother = { openCamera() },
+                onSend = { paths, caption -> sendPhotos(paths, caption) },
             )
             return@Scaffold
         }
@@ -729,7 +769,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
                     Text("Transcribiendo el dictado…", color = C.text2, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
                 }
             }
-            if (clipHasImage && photoToSend == null) {
+            if (clipHasImage) {   // con fotos en la vista previa no se llega acá
                 Row(Modifier.fillMaxWidth().background(C.surface).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.ContentPaste, null, tint = C.accent, modifier = Modifier.size(18.dp))
                     Text(
@@ -908,37 +948,6 @@ private fun ReplyPreview(q: Message, onClose: () -> Unit) {
             Text(Db.preview(q.mediaType, q.text), color = C.text2, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Cancelar respuesta") }
-    }
-}
-
-/** La foto recién tomada, antes de enviarla: se puede agregar un texto o sacarla de nuevo. */
-@Composable
-private fun PhotoPreview(
-    path: String, initialCaption: String, scheduled: Boolean, modifier: Modifier, onCancel: () -> Unit, onRetake: () -> Unit, onSend: (String) -> Unit,
-) {
-    var caption by rememberSaveable(path) { mutableStateOf(initialCaption) }
-    BackHandler(onBack = onCancel)
-    Column(modifier.fillMaxSize().background(Color.Black)) {
-        AsyncImage(
-            model = File(path), contentDescription = "Foto tomada", contentScale = ContentScale.Fit,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-        )
-        Row(Modifier.fillMaxWidth().background(C.surface).padding(4.dp), verticalAlignment = Alignment.Bottom) {
-            IconButton(onClick = onCancel) { Icon(Icons.Default.Close, "Descartar foto") }
-            IconButton(onClick = onRetake) { Icon(Icons.Default.Replay, "Sacar otra foto") }
-            TextField(
-                value = caption, onValueChange = { caption = it }, placeholder = { Text("Agregá un texto") },
-                modifier = Modifier.weight(1f).heightIn(max = 140.dp), shape = RoundedCornerShape(22.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-                    focusedContainerColor = C.raised, unfocusedContainerColor = C.raised,
-                ),
-            )
-            IconButton(onClick = { onSend(caption) }, modifier = Modifier.background(C.accent, CircleShape)) {
-                if (scheduled) Icon(Icons.Default.Schedule, "Programar foto", tint = C.onAccent)
-                else Icon(Icons.AutoMirrored.Filled.Send, "Enviar foto", tint = C.onAccent)
-            }
-        }
     }
 }
 
