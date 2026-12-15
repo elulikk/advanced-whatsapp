@@ -5,6 +5,7 @@ Usa Whisper vía API (Groq primero, OpenAI como respaldo) con las keys ya config
 """
 
 import os
+import time
 import wave
 from typing import Optional
 
@@ -70,7 +71,9 @@ def transcribe_audio(path: str, config=None) -> str:
         raise RuntimeError("Configura una API key de Groq u OpenAI en Ajustes para transcribir audios.")
 
     last_error: Optional[str] = None
+    from app.ai import usage
     for name, url, key, model in providers:
+        t0 = time.monotonic()
         try:
             with open(path, "rb") as f:
                 res = requests.post(
@@ -81,9 +84,13 @@ def transcribe_audio(path: str, config=None) -> str:
                     timeout=120,
                 )
             if res.status_code == 200:
+                with usage.function("transcribir"):
+                    usage.record(name.lower(), model, seconds=time.monotonic() - t0)
                 return (res.json().get("text") or "").strip()
             last_error = f"{name} respondió HTTP {res.status_code}: {res.text[:200]}"
         except Exception as e:
             last_error = f"{name}: {e}"
+        with usage.function("transcribir"):
+            usage.record(name.lower(), model, seconds=time.monotonic() - t0, ok=False)
 
     raise RuntimeError(last_error or "No se pudo transcribir el audio")

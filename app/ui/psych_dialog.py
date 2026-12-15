@@ -11,6 +11,7 @@ from PySide6.QtCore import QUrl
 
 from app.ai.ai_service import AIService
 from app.ai import psych_analysis as pa
+from app.ai import usage
 from app.db import get_messages, get_chats_for_self_analysis
 from app.ui.theme import C
 from app.logger import log_warning
@@ -489,7 +490,8 @@ class PsychAnalysisDialog(QDialog):
                 else:
                     prompt = pa.build_prompt(material, focus, length, name, n_msgs, n_chats, notes,
                                              with_context, relation, searches)
-                    text = pa.ask_llm(prompt, prov, model)
+                    with usage.function("analizar"):
+                        text = pa.ask_llm(prompt, prov, model)
                     meta["called_llm"] = True
             except Exception as e:  # nunca dejar el diálogo colgado
                 text = f"Error inesperado: {e}"
@@ -512,7 +514,8 @@ class PsychAnalysisDialog(QDialog):
             try:
                 material = self._ensure_material(focus, prov, count)
                 prompt = pa.build_followup_prompt(material, focus, name, analysis, qa, question)
-                text = pa.ask_llm(prompt, prov, model)
+                with usage.function("analizar"):
+                    text = pa.ask_llm(prompt, prov, model)
                 meta["called_llm"] = True
             except Exception as e:
                 text = f"Error inesperado: {e}"

@@ -11,6 +11,7 @@ import re
 from typing import Optional, Tuple
 
 from app.ai.ai_service import AIService
+from app.ai import usage
 
 MAX_FILE_BYTES = 25 * 1024 * 1024   # más que esto no se manda (y no vale la pena abrirlo)
 MAX_SIDE = 1568                      # lado máximo al que se achica antes de enviarlo: menos tokens, misma lectura
@@ -72,7 +73,8 @@ def read_image(path: str, service: Optional[AIService] = None) -> Tuple[str, str
     """Lee una imagen en disco con IA. Devuelve (descripción, texto). Lanza RuntimeError si no se pudo."""
     svc = service or AIService()
     data, mime = prepare_image(path)
-    out = svc.generate_vision_completion(PROMPT, data, mime)
+    with usage.function("leer_imagen"):
+        out = svc.generate_vision_completion(PROMPT, data, mime)
     if AIService.is_error_response(out):
         raise RuntimeError(out.strip().splitlines()[0][:200] if out and out.strip() else "La IA no respondió")
     desc, ocr = parse_reading(out)

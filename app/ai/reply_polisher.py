@@ -11,6 +11,7 @@ from typing import Dict, List, Optional
 
 from app.ai import psych_analysis as pa
 from app.ai.ai_service import AIService
+from app.ai import usage
 
 CONTEXT_MESSAGES = 10
 
@@ -257,7 +258,8 @@ def suggest(messages: List[Dict], contact_name: str, provider: str, model: str,
 
 
 def _ask(prompt: str, provider: str, model: str) -> str:
-    out = pa.ask_llm(prompt, provider, model)
+    with usage.function("pulir"):
+        out = pa.ask_llm(prompt, provider, model)
     if AIService.is_error_response(out):
         return out if isinstance(out, str) and out.strip() else "Error: la IA devolvió una respuesta vacía."
     return clean_reply(out) or "Error: la IA devolvió una respuesta vacía."

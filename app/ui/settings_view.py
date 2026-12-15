@@ -65,11 +65,13 @@ class TestConnectionThread(QThread):
 
     def run(self):
         try:
-            res = self.ai_svc.test_connection(
-                provider=self.provider,
-                api_key=self.api_key,
-                model_name=self.model
-            )
+            from app.ai import usage
+            with usage.function("prueba"):
+                res = self.ai_svc.test_connection(
+                    provider=self.provider,
+                    api_key=self.api_key,
+                    model_name=self.model
+                )
             self.done.emit(res)
         except Exception as e:
             self.done.emit({
@@ -304,6 +306,11 @@ class SettingsPanel(QWidget):
         c_layout.addWidget(self.lbl_test_result)
 
         save_row = QHBoxLayout()
+        btn_usage = QPushButton("Uso y costo de la IA…")
+        btn_usage.setCursor(Qt.PointingHandCursor)
+        btn_usage.setToolTip("Llamadas, tokens, costo estimado y demora por función y por modelo")
+        btn_usage.clicked.connect(self._show_ai_usage)
+        save_row.addWidget(btn_usage)
         save_row.addStretch()
         self.btn_save_ai = QPushButton("Guardar cambios")
         self.btn_save_ai.setObjectName("btnPrimary")
@@ -765,6 +772,10 @@ class SettingsPanel(QWidget):
         layout.addWidget(self.update_box)
         layout.addStretch()
         return tab
+
+    def _show_ai_usage(self):
+        from app.ui.ai_usage_dialog import AIUsageDialog
+        AIUsageDialog(self.window(), config=self.config).exec()
 
     def _show_log_console(self):
         from app.ui.log_console import LogConsole

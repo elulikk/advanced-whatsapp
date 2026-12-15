@@ -23,6 +23,7 @@ from app import db
 from app.ai import psych_analysis as pa
 from app.ai import reply_polisher
 from app.ai.ai_service import AIService
+from app.ai import usage
 from app.config import load_app_config, save_app_config
 
 MISSED_MIN_UNREAD = 15       # desde cuántos sin leer se ofrece «Lo que te perdiste»
@@ -422,7 +423,8 @@ def quick_replies(chat_jid: str, messages: List[Dict], contact_name: str, provid
     context = reply_polisher.format_recent_context(messages[-QUICK_CONTEXT:], contact_name)
     if not context.strip():
         return [], "No hay mensajes de texto."
-    out = pa.ask_llm(build_quick_prompt(context, profile), provider, model)
+    with usage.function("sugerir"):
+        out = pa.ask_llm(build_quick_prompt(context, profile), provider, model)
     if _is_error(out):
         return [], _error_text(out)
     replies = parse_quick_replies(out)
@@ -523,7 +525,8 @@ def summarize_missed(chat_jid: str, messages: List[Dict], chat_name: str, is_gro
     conv = format_missed_conversation(messages, chat_name)
     if not conv.strip():
         return "", "No hay mensajes de texto para resumir."
-    out = pa.ask_llm(build_missed_prompt(conv, chat_name, is_group), provider, model)
+    with usage.function("lo_que_te_perdiste"):
+        out = pa.ask_llm(build_missed_prompt(conv, chat_name, is_group), provider, model)
     if _is_error(out) or not parse_missed(out):
         return "", _error_text(out)
     _missed_cache.put(key, out.strip())
@@ -569,7 +572,8 @@ def translate(text: str, target: str, provider: str, model: str) -> Tuple[str, s
     hit = _translate_cache.get(key)
     if hit:
         return hit, ""
-    out = pa.ask_llm(build_translate_prompt(text, target), provider, model)
+    with usage.function("traducir"):
+        out = pa.ask_llm(build_translate_prompt(text, target), provider, model)
     if _is_error(out):
         return "", _error_text(out)
     res = reply_polisher.clean_reply(out)
@@ -702,7 +706,8 @@ def semantic_search(query: str, provider: str, model: str) -> Tuple[List[Dict], 
 
     terms = query_keywords(q)
     note = ""
-    exp = pa.ask_llm(build_expand_prompt(q), provider, model)
+    with usage.function("buscar"):
+        exp = pa.ask_llm(build_expand_prompt(q), provider, model)
     if _is_error(exp):
         note = "La IA no está disponible: resultados por palabras."
     else:
@@ -712,7 +717,8 @@ def semantic_search(query: str, provider: str, model: str) -> Tuple[List[Dict], 
         return [], note or "No encontré mensajes parecidos."
     ranked = cands[:SEARCH_RESULTS]
     if not note:
-        out = pa.ask_llm(build_rerank_prompt(q, cands), provider, model)
+        with usage.function("buscar"):
+            out = pa.ask_llm(build_rerank_prompt(q, cands), provider, model)
         if _is_error(out):
             note = "No pude ordenar con IA: resultados por palabras."
         elif "ningun" in strip_accents(out).lower() and not re.search(r"\d", out):

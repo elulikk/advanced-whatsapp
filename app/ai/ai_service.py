@@ -12,6 +12,7 @@ import requests
 from typing import List, Dict, Optional, Any
 
 from app.config import load_app_config
+from app.ai import usage
 
 ANTHROPIC_API = "https://api.anthropic.com/v1"
 ANTHROPIC_VERSION = "2023-06-01"
@@ -287,12 +288,15 @@ class AIService:
         if not self._ensure_gemini(api_key):
             return "Error: No se ha configurado la API Key de Google Gemini."
 
+        t0 = time.monotonic()
         try:
             import google.generativeai as genai
             model = genai.GenerativeModel(model_name)
             response = model.generate_content(prompt)
+            usage.record("gemini", model_name, *usage.tokens_from_gemini(response), time.monotonic() - t0)
             return response.text or ""
         except Exception as e:
+            usage.record("gemini", model_name, seconds=time.monotonic() - t0, ok=False)
             return self._format_error("Gemini", e, model_name)
 
     def get_groq_response(self, prompt: str, model: Optional[str] = None, api_key: Optional[str] = None,
@@ -316,12 +320,15 @@ class AIService:
             "temperature": 0.7
         }
 
+        t0 = time.monotonic()
         try:
             res = requests.post(url, headers=headers, json=data, timeout=timeout)
             res.raise_for_status()
             parsed = res.json()
+            usage.record("groq", model, *usage.tokens_from_response(parsed), time.monotonic() - t0)
             return parsed["choices"][0]["message"]["content"] or ""
         except Exception as e:
+            usage.record("groq", model, seconds=time.monotonic() - t0, ok=False)
             return self._format_error("Groq", e, model)
 
     def get_openai_response(self, prompt: str, model: Optional[str] = None, api_key: Optional[str] = None,
@@ -345,12 +352,15 @@ class AIService:
             "temperature": 0.7
         }
 
+        t0 = time.monotonic()
         try:
             res = requests.post(url, headers=headers, json=data, timeout=timeout)
             res.raise_for_status()
             parsed = res.json()
+            usage.record("openai", model, *usage.tokens_from_response(parsed), time.monotonic() - t0)
             return parsed["choices"][0]["message"]["content"] or ""
         except Exception as e:
+            usage.record("openai", model, seconds=time.monotonic() - t0, ok=False)
             return self._format_error("OpenAI", e, model)
 
     def get_anthropic_response(self, prompt: str, model: Optional[str] = None, api_key: Optional[str] = None,
@@ -369,6 +379,7 @@ class AIService:
             "messages": [{"role": "user", "content": prompt}],
         }
 
+        t0 = time.monotonic()
         try:
             res = requests.post(f"{ANTHROPIC_API}/messages", headers=self._anthropic_headers(key), json=data,
                                 timeout=timeout)
@@ -378,9 +389,12 @@ class AIService:
                 except ValueError:
                     detail = ""
                 raise RuntimeError(f"{res.status_code} {detail or res.reason}")
-            blocks = res.json().get("content", [])
+            parsed = res.json()
+            usage.record("anthropic", model, *usage.tokens_from_response(parsed), time.monotonic() - t0)
+            blocks = parsed.get("content", [])
             return "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
         except Exception as e:
+            usage.record("anthropic", model, seconds=time.monotonic() - t0, ok=False)
             return self._format_error("Anthropic", e, model)
 
     # ─── VISIÓN (leer imágenes) ────────────────────────────────────────────────
@@ -421,6 +435,7 @@ class AIService:
         import base64
         model = self._vision_model(provider)
         b64 = base64.b64encode(data).decode("ascii")
+        t0 = time.monotonic()
         try:
             if provider == "gemini":
                 if not self._ensure_gemini():
@@ -428,6 +443,7 @@ class AIService:
                 import google.generativeai as genai
                 resp = genai.GenerativeModel(model).generate_content(
                     [prompt, {"mime_type": mime, "data": data}], request_options={"timeout": timeout})
+                usage.record(provider, model, *usage.tokens_from_gemini(resp), time.monotonic() - t0)
                 return resp.text or ""
             if provider == "anthropic":
                 body = {"model": model, "max_tokens": 1024, "messages": [{"role": "user", "content": [
@@ -437,7 +453,9 @@ class AIService:
                                     json=body, timeout=timeout)
                 if not res.ok:
                     raise RuntimeError(f"{res.status_code} {res.reason}")
-                return "".join(b.get("text", "") for b in res.json().get("content", []) if b.get("type") == "text")
+                parsed = res.json()
+                usage.record(provider, model, *usage.tokens_from_response(parsed), time.monotonic() - t0)
+                return "".join(b.get("text", "") for b in parsed.get("content", []) if b.get("type") == "text")
             # OpenAI y Groq comparten el formato de chat con image_url
             url = ("https://api.openai.com/v1/chat/completions" if provider == "openai"
                    else "https://api.groq.com/openai/v1/chat/completions")
@@ -448,8 +466,11 @@ class AIService:
             res = requests.post(url, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
                                 json=body, timeout=timeout)
             res.raise_for_status()
-            return res.json()["choices"][0]["message"]["content"] or ""
+            parsed = res.json()
+            usage.record(provider, model, *usage.tokens_from_response(parsed), time.monotonic() - t0)
+            return parsed["choices"][0]["message"]["content"] or ""
         except Exception as e:
+            usage.record(provider, model, seconds=time.monotonic() - t0, ok=False)
             return self._format_error(provider.capitalize(), e, model)
 
     def generate_vision_completion(self, prompt: str, image_bytes: bytes, mime: str = "image/jpeg",

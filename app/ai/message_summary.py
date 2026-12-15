@@ -15,6 +15,7 @@ from PySide6.QtCore import QObject, Signal
 from app import db
 from app.ai import psych_analysis as pa
 from app.ai.ai_service import AIService
+from app.ai import usage
 
 CONTEXT_MESSAGES = 8
 
@@ -104,7 +105,8 @@ def summarize(msg: Dict, previous: List[Dict], contact_name: str, provider: str,
         line = pa._message_line(m, who)
         if line:
             lines.append(line)
-    out = pa.ask_llm(build_summary_prompt(text, author, "\n".join(lines)), provider, model)
+    with usage.function("resumir"):
+        out = pa.ask_llm(build_summary_prompt(text, author, "\n".join(lines)), provider, model)
     if AIService.is_error_response(out):
         return out if isinstance(out, str) and out.strip() else "Error: la IA devolvió una respuesta vacía."
     return out.strip() if parse_summary(out) else "Error: la IA devolvió una respuesta vacía."
