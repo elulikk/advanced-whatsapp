@@ -1399,7 +1399,7 @@ class ChatViewPanel(QWidget):
             elif action == "transcribe":
                 request_transcript(msg)
             elif action == "readimg":
-                request_image_read(msg)
+                request_image_read(msg, text_only=url.query() == "ocr")
                 self._on_media_event(msg["id"])   # muestra «Leyendo imagen…» ya
             elif action == "copyimg":
                 part = (msg.get("image_desc") if url.query() == "d" else msg.get("image_ocr")) or ""
@@ -1601,7 +1601,9 @@ class ChatViewPanel(QWidget):
             return (f'<div style="color: #e58a84; font-size: 11px; margin-top: 3px;">No se pudo leer la imagen: '
                     f'{html.escape(err)[:160]} · <a href="advancedwhatsapp://readimg/{mid}" style="{link}">Reintentar</a></div>')
         return (f'<div style="margin-top: 3px;"><a href="advancedwhatsapp://readimg/{mid}" '
-                f'style="{link} font-size: 11px;">Leer imagen</a></div>')
+                f'style="{link} font-size: 11px;">Leer imagen</a>'
+                f'<span style="color: {C["text_2"]}; font-size: 11px;"> · </span>'
+                f'<a href="advancedwhatsapp://readimg/{mid}?ocr" style="{link} font-size: 11px;">Solo el texto, sin IA</a></div>')
 
     @staticmethod
     def _fold_header(key: str, title: str, expanded: bool) -> str:

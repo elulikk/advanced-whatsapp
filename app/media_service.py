@@ -215,13 +215,37 @@ def _image_on_disk(msg: dict) -> bool:
     return bool(msg.get("media_path")) and os.path.isfile(msg["media_path"])
 
 
-def request_image_read(msg: dict):
-    """Lee una foto con IA (descripción + texto). Solo si ya está en disco: nunca se baja para analizarla."""
+def request_image_read(msg: dict, text_only: bool = False):
+    """Lee una foto con IA (descripción + texto) o, con `text_only`, solo su texto con el lector de Windows (sin IA,
+    gratis y sin que la foto salga de la PC). Solo si ya está en disco: nunca se baja para analizarla."""
     if msg.get("media_type") not in ("image", "sticker") or not msg.get("id"):
         return
     if (msg.get("image_desc") or msg.get("image_ocr")) or not _image_on_disk(msg):
         return
-    _enqueue("readimg", msg)
+    _enqueue("readimg", {**msg, "_text_only": text_only})
+
+
+OCR_ONLY_NOTE = "Texto leído sin IA, con el lector de Windows."
+OCR_FALLBACK_NOTE = "La IA no respondió: texto leído con el lector de Windows."
+OCR_EMPTY_NOTE = "El lector de Windows no encontró texto en la imagen."
+
+
+def read_image_any(path: str, text_only: bool = False) -> tuple:
+    """(descripción, texto) de una foto: con IA si se puede; sin clave con visión, con `text_only` o si la IA falla,
+    con el lector de Windows. Lanza RuntimeError si no se pudo de ninguna forma."""
+    from app.ai import ocr_windows
+    ai_error = None
+    if not text_only and image_reader.has_vision_key():
+        try:
+            return image_reader.read_image(path)
+        except RuntimeError as e:
+            ai_error = e
+    try:
+        text = ocr_windows.read_text(path)
+    except RuntimeError as e:
+        raise (ai_error or e)
+    note = OCR_FALLBACK_NOTE if ai_error else OCR_ONLY_NOTE
+    return (note if text else OCR_EMPTY_NOTE), text
 
 
 def auto_read_images_enabled() -> bool:
@@ -327,7 +351,7 @@ def _run_images():
         _prio, _n, kind, msg, auto = _img_jobs.get()
         msg_id = msg["id"]
         try:
-            desc, ocr = image_reader.read_image(msg["media_path"])
+            desc, ocr = read_image_any(msg["media_path"], msg.get("_text_only", False))
             db.set_message_image_read(msg_id, desc, ocr)
             with _lock:
                 _errors.pop((kind, msg_id), None)
