@@ -66,7 +66,7 @@ def flame_path() -> QPainterPath:
 
 
 def core_path() -> QPainterPath:
-    """Corazón amarillo de la llama, apoyado en la base."""
+    """Corazón claro de la llama, apoyado en la base."""
     return _path([(129, 120),
                   [(134, 138), (153, 148), (153, 166)],
                   [(153, 180), (142, 188), (128, 188)],
@@ -165,7 +165,7 @@ def _paint(p: QPainter, detail: int) -> None:
             p.setBrush(QColor(0, 50, 20, 60))
             p.drawPath(hole.subtracted(inner))
             # resplandor cálido detrás de la llama
-            p.setBrush(_radial(CX - 2, CY + 26, 62, (0, (255, 214, 90, 120)), (1, (255, 214, 90, 0))))
+            p.setBrush(_radial(CX - 2, CY + 26, 62, (0, (170, 225, 255, 120)), (1, (170, 225, 255, 0))))
             p.drawPath(disc)
             p.restore()
 
@@ -174,15 +174,15 @@ def _paint(p: QPainter, detail: int) -> None:
     flame = _placed(flame_path(), k, CX - 2 - 128, dy)
     fb = flame.boundingRect()
     p.setPen(Qt.NoPen)
-    p.setBrush(_grad(0, fb.top(), 0, fb.bottom(), (0, "#ffb53d"), (0.5, "#ff7a1f"), (1, "#e2400c")))
+    p.setBrush(_grad(0, fb.top(), 0, fb.bottom(), (0, "#6cc8ff"), (0.5, "#2f86f0"), (1, "#1840c4")))
     p.drawPath(flame)
-    _inner_stroke(p, flame, (190, 50, 8, 200 if detail == 2 else 235), 3 if detail == 2 else 6)
+    _inner_stroke(p, flame, (12, 40, 140, 200 if detail == 2 else 235), 3 if detail == 2 else 6)
     core = _placed(core_path(), k, CX - 2 - 128, dy)
     cb = core.boundingRect()
-    p.setBrush(_grad(0, cb.top(), 0, cb.bottom(), (0, "#fff7c8"), (0.45, "#ffe066"), (1, "#ffb42a")))
+    p.setBrush(_grad(0, cb.top(), 0, cb.bottom(), (0, "#ffffff"), (0.45, "#d6f2ff"), (1, "#8fd4ff")))
     p.drawPath(core)
     if detail == 2:
-        _inner_stroke(p, core, (240, 140, 20, 150), 1.6)
+        _inner_stroke(p, core, (60, 140, 230, 150), 1.6)
         # reflejo en el flanco izquierdo de la llama
         hl = QPainterPath()
         hl.moveTo(fb.left() + fb.width() * 0.12, fb.top() + fb.height() * 0.5)
@@ -190,12 +190,12 @@ def _paint(p: QPainter, detail: int) -> None:
                    fb.left() + fb.width() * 0.14, fb.top() + fb.height() * 0.74,
                    fb.left() + fb.width() * 0.2, fb.top() + fb.height() * 0.8)
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor(255, 240, 210, 130), 3.2, Qt.SolidLine, Qt.RoundCap))
+        p.setPen(QPen(QColor(220, 240, 255, 130), 3.2, Qt.SolidLine, Qt.RoundCap))
         p.drawPath(hl)
 
 
 def draw_icon(size: int, background: str = None) -> QImage:
-    """Globo verde estilo WhatsApp con aro blanco y llama naranja con corazón amarillo (opción «Brasa»).
+    """Globo verde estilo WhatsApp con aro blanco y llama azul con corazón blanco.
     Se dibuja a 4x (mínimo 512 px) y se achica con suavizado; en los tamaños chicos se simplifica el diseño."""
     detail = 2 if size >= 48 else (1 if size >= 24 else 0)
     big = max(512, size * 4)

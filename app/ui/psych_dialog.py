@@ -17,7 +17,7 @@ from app.ui.theme import C
 # El tema global (app/ui/theme.py) define botones, combos, pestañas, campos y menús
 _BTN = _COMBO = _TABS = _INPUT = _MENU = ""
 _TEXT = (
-    "background-color: #201b19; color: #e6e0dc; border: 1px solid #372d28; border-radius: 8px;"
+    f"background-color: {C['surface']}; color: {C['text']}; border: 1px solid {C['border']}; border-radius: 8px;"
     " padding: 8px 10px; font-size: 13px;"
 )
 _MODEL_OK, _MODEL_FAIL, _MODEL_NEW = "#25b88f", "#e5534b", "#dce3e6"
@@ -42,7 +42,7 @@ class PsychAnalysisDialog(QDialog):
         self._notes_jid = ""         # sujeto cuyas notas están cargadas en el editor
         self.resize(720, 680)
         self.setStyleSheet(
-            "QDialog QLabel { color: #8a979e; font-size: 12px; }"
+            f"QDialog QLabel {{ color: {C['text_2']}; font-size: 12px; }}"
             f"QPushButton#chip {{ padding: 4px 12px; border-radius: 13px; background-color: {C['raised']};"
             f" border: 1px solid {C['border']}; color: {C['text_2']}; font-size: 12px; text-align: left; }}"
             f"QPushButton#chip:hover {{ border-color: {C['border_hi']}; color: {C['text']}; }}"

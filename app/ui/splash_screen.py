@@ -14,9 +14,9 @@ SCALE = 3.5               # la llama se dibuja en un lienzo de 256 px (ver tools
 OX, OY = 30.0, 16.0       # esquina de la llama dentro de la ventana
 FLAME_TOP, FLAME_BOTTOM = OY, OY + 114 * SCALE
 
-FIRE_TOP = QColor("#ffd23f")
-FIRE_MID = QColor("#ff7a18")
-FIRE_BOTTOM = QColor("#d92b0b")
+FIRE_TOP = QColor("#c4ecff")
+FIRE_MID = QColor("#3b9cf5")
+FIRE_BOTTOM = QColor("#1840c4")
 
 
 def _pt(x: float, y: float, dx: float = 0.0) -> QPointF:
@@ -128,13 +128,13 @@ class SplashScreen(QWidget):
         p.setBrush(Qt.NoBrush)
         for i in range(1, 8):
             alpha = int(34 * pulse / (i * 0.8))
-            p.setPen(QPen(QColor(255, 110, 20, alpha), i * 5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.setPen(QPen(QColor(40, 130, 245, alpha), i * 5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.drawPath(flame)
 
         # Interior negro con un poco de calor abajo
         body = QLinearGradient(0, FLAME_TOP, 0, FLAME_BOTTOM)
-        body.setColorAt(0, QColor("#120a07"))
-        body.setColorAt(1, QColor("#050404"))
+        body.setColorAt(0, QColor("#070d1a"))
+        body.setColorAt(1, QColor("#03050a"))
         p.setPen(Qt.NoPen)
         p.setBrush(body)
         p.drawPath(flame)
@@ -158,10 +158,10 @@ class SplashScreen(QWidget):
                 p.setBrush(brush)
                 p.drawPath(wave.intersected(flame))
 
-        # Borde de brasa
+        # Borde luminoso
         edge = QLinearGradient(0, FLAME_TOP, 0, FLAME_BOTTOM)
-        edge.setColorAt(0, QColor(255, 190, 80, 230))
-        edge.setColorAt(1, QColor(217, 43, 11, 230))
+        edge.setColorAt(0, QColor(170, 225, 255, 230))
+        edge.setColorAt(1, QColor(24, 64, 196, 230))
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(edge, 2.2))
         p.drawPath(flame)
@@ -169,7 +169,7 @@ class SplashScreen(QWidget):
         # Chispas
         p.setPen(Qt.NoPen)
         for x, y, _vx, _vy, life, size in self._sparks:
-            col = QColor(255, int(120 + 100 * life), 30, int(255 * life))
+            col = QColor(int(90 + 120 * life), int(170 + 70 * life), 255, int(255 * life))
             p.setBrush(col)
             p.drawEllipse(QPointF(x, y), size, size)
 
@@ -194,7 +194,7 @@ class SplashScreen(QWidget):
         box = path.boundingRect()
         path.translate(cx - box.center().x(), cy - box.center().y())
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor(10, 4, 2, 200), 4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setPen(QPen(QColor(2, 6, 18, 200), 4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         p.drawPath(path)
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#ffffff"))

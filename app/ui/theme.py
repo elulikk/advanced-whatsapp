@@ -8,29 +8,29 @@ import os as _os
 import sys as _sys
 
 C = {
-    "rail":        "#120f0d",   # barra de navegación
-    "panel":       "#181412",   # lista de chats, paneles laterales
-    "surface":     "#201b19",   # cabeceras, compositor
-    "raised":      "#29221f",   # campos de texto, botones
-    "hover":       "#322a26",
-    "selected":    "#3d2d24",   # selección con un dejo de brasa
-    "border":      "#372d28",
-    "border_soft": "#2a221e",
-    "border_hi":   "#7a4a2e",   # borde al pasar el mouse (brasa)
-    "chat_bg":     "#0f0c0b",
-    "bubble_in":   "#28211e",
-    "bubble_out":  "#0c4437",
-    "text":        "#e6e0dc",
-    "text_2":      "#9a8e87",
-    "text_3":      "#77695f",
-    "accent":      "#1fa37f",   # el verde de WhatsApp se mantiene
-    "accent_hi":   "#25b88f",
-    "accent_dim":  "#16332b",
-    "on_accent":   "#0b1114",   # texto e iconos sobre el acento
-    "ember":       "#ff7a18",   # toque de fuego: detalles y marcas de la app
-    "ember_hi":    "#ffb02e",
-    "ember_dim":   "#3a1f10",
-    "link":        "#53bdeb",
+    "rail":        "#0b1220",   # barra de navegación
+    "panel":       "#0f1828",   # lista de chats, paneles laterales
+    "surface":     "#152035",   # cabeceras, compositor
+    "raised":      "#1b2942",   # campos de texto, botones
+    "hover":       "#21314d",
+    "selected":    "#1e3a62",   # selección azul
+    "border":      "#25365a",
+    "border_soft": "#1a2740",
+    "border_hi":   "#3f74b8",   # borde al pasar el mouse
+    "chat_bg":     "#0a111d",
+    "bubble_in":   "#1a2740",
+    "bubble_out":  "#1b4a86",
+    "text":        "#e4eaf3",
+    "text_2":      "#8ea0ba",
+    "text_3":      "#65789a",
+    "accent":      "#3b8beb",   # acento azul
+    "accent_hi":   "#5ea3f5",
+    "accent_dim":  "#152b4d",
+    "on_accent":   "#06101f",   # texto e iconos sobre el acento
+    "ember":       "#38c6f4",   # toque celeste: detalles y marcas de la app
+    "ember_hi":    "#8fdcff",
+    "ember_dim":   "#0f2d44",
+    "link":        "#6cc4ff",
     "read":        "#53bdeb",
     "danger":      "#e5534b",
     "danger_dim":  "#3a1d1c",
@@ -186,7 +186,7 @@ QToolButton#chip {{
     font-size: 12px;
 }}
 QToolButton#chip:hover {{ background-color: {C['hover']}; color: {C['text']}; }}
-QToolButton#chip:checked {{ background-color: {C['accent_dim']}; color: {C['accent_hi']}; border-color: #24584a; }}
+QToolButton#chip:checked {{ background-color: {C['accent_dim']}; color: {C['accent_hi']}; border-color: #2c5b96; }}
 
 /* ── Listas ── */
 QListWidget {{
@@ -210,11 +210,11 @@ QListWidget#chatList::item:selected {{ background: transparent; border: none; }}
 
 /* ── Barras de desplazamiento: píldora fina ── */
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; border: none; }}
-QScrollBar::handle:vertical {{ background-color: #2e3a41; min-height: 32px; border-radius: 3px; margin: 2px; }}
-QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed {{ background-color: #4a5961; }}
+QScrollBar::handle:vertical {{ background-color: #2a3b57; min-height: 32px; border-radius: 3px; margin: 2px; }}
+QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed {{ background-color: #45608a; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; border: none; }}
-QScrollBar::handle:horizontal {{ background-color: #2e3a41; min-width: 32px; border-radius: 3px; margin: 2px; }}
-QScrollBar::handle:horizontal:hover, QScrollBar::handle:horizontal:pressed {{ background-color: #4a5961; }}
+QScrollBar::handle:horizontal {{ background-color: #2a3b57; min-width: 32px; border-radius: 3px; margin: 2px; }}
+QScrollBar::handle:horizontal:hover, QScrollBar::handle:horizontal:pressed {{ background-color: #45608a; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: none; background: none; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
 
@@ -312,7 +312,7 @@ QCalendarWidget #qt_calendar_navigationbar {{ background-color: {C['raised']}; }
 QCheckBox {{ spacing: 8px; background: transparent; }}
 QCheckBox::indicator {{
     width: 16px; height: 16px; border-radius: 5px;
-    border: 1px solid #4a585f; background-color: {C['raised']};
+    border: 1px solid #3d5378; background-color: {C['raised']};
 }}
 QCheckBox::indicator:hover {{ border-color: {C['accent']}; }}
 QCheckBox::indicator:checked {{
@@ -321,7 +321,7 @@ QCheckBox::indicator:checked {{
 
 QAbstractItemView::indicator {{
     width: 15px; height: 15px; border-radius: 4px;
-    border: 1px solid #4a585f; background-color: {C['raised']};
+    border: 1px solid #3d5378; background-color: {C['raised']};
 }}
 QAbstractItemView::indicator:hover {{ border-color: {C['accent']}; }}
 QAbstractItemView::indicator:checked {{

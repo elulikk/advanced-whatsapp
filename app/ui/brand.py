@@ -1,7 +1,7 @@
 """
 Advanced WhatsApp - Marca (logo + nombre como una sola pieza)
 =============================================================
-El globo con la llama y el nombre se dibujan juntos: «ADVANCED» chico, espaciado y en degradé de brasa, y «WhatsApp»
+El globo con la llama y el nombre se dibujan juntos: «ADVANCED» chico, espaciado y en degradé celeste, y «WhatsApp»
 grande debajo. Las dos líneas tienen el mismo ancho (se ajusta el espaciado de la de arriba), así el bloque de texto
 queda cerrado y alineado con el logo en vez de parecer un label suelto.
 La misma imagen se usa en Android (tools/generar_iconos.py la guarda como drawable-nodpi/app_brand.png).

@@ -106,8 +106,8 @@ def get_avatar_color(name: str) -> str:
     if "(Tú)" in name or name == "Yo":
         return C["accent"]
     palette = [
-        "#3b6e99", "#6f5596", "#94506c", "#9a5a46",
-        "#8a7340", "#4f7d5a", "#3f7f86", "#5a5f99", "#7a6a5a"
+        "#3b6e99", "#6f5596", "#94506c", "#4a6fa8",
+        "#3d8a9e", "#4f7d5a", "#3f7f86", "#5a5f99", "#56708f"
     ]
     if not name:
         return palette[0]
