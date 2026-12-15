@@ -19,11 +19,41 @@ data class MyStatus(
     val attempts: Int,
 )
 
+/** Alguien que vio uno de mis estados. */
+data class StatusViewer(val name: String, val at: Long)
+
 /** Publicar estados desde el teléfono. Bloqueante: usar desde Dispatchers.IO. */
 object MyStatuses {
     /** Los mismos colores de fondo que en la PC. */
     val BACKGROUNDS = listOf("#005c4b", "#1e6fd9", "#7e3fbf", "#c2185b", "#e0582a", "#6d4c41", "#4f6a78", "#a87b12")
     const val MAX_TEXT = 700
+    const val MAX_VIDEO_BYTES = 64L * 1024 * 1024   // más que eso WhatsApp lo rechaza o el celu se queda sin memoria
+
+    fun isVideo(mime: String?) = mime?.startsWith("video/") == true
+
+    fun sizeLabel(bytes: Long): String = if (bytes >= 1024 * 1024) "%.1f MB".format(bytes / 1048576.0) else "${maxOf(bytes / 1024, 1)} KB"
+
+    /** «Lo vieron 3 personas». */
+    fun viewsLabel(n: Int): String = when (n) {
+        0 -> "Todavía no lo vio nadie"
+        1 -> "Lo vio 1 persona"
+        else -> "Lo vieron $n personas"
+    }
+
+    /** Quién vio un estado publicado (el más reciente primero); null si el gateway ya no lo tiene. */
+    fun viewers(messageId: String): List<StatusViewer>? {
+        val items = GatewayClient.get("/my-statuses").optJSONArray("items") ?: return null
+        for (i in 0 until items.length()) {
+            val it = items.getJSONObject(i)
+            if (it.optString("id") != messageId) continue
+            val list = it.optJSONArray("viewers")
+            return List(list?.length() ?: 0) { n ->
+                val v = list!!.getJSONObject(n)
+                StatusViewer(v.optString("name").ifBlank { "Alguien" }, v.optLong("ts"))
+            }
+        }
+        return null
+    }
 
     /** La cola y a cuánta gente le llega un estado. */
     fun list(): Pair<List<MyStatus>, Int> {
@@ -48,8 +78,9 @@ object MyStatuses {
     )
 
     /** [photo] queda copiada en el gateway, así que el temporal se puede borrar apenas responde. Con [at] null sale ya. */
-    fun publish(text: String, background: String, photo: File?, at: Long?) {
-        val body = JSONObject().put("type", if (photo == null) "text" else "image").put("text", text.trim())
+    fun publish(text: String, background: String, photo: File?, at: Long?, video: Boolean = false) {
+        val type = if (photo == null) "text" else if (video) "video" else "image"
+        val body = JSONObject().put("type", type).put("text", text.trim())
         if (photo == null) body.put("background", background) else body.put("media_path", photo.absolutePath)
         if (at != null) body.put("at", at)
         GatewayClient.post("/status-schedule", body)

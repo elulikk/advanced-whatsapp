@@ -30,4 +30,20 @@ class MyStatusesTest {
         assertFalse(MyStatuses.busy(listOf(st("a", "pending", at = now + 3600)), now))
         assertFalse(MyStatuses.busy(listOf(st("a", "failed"), st("b", "pending", attempts = 1)), now))
     }
+
+    @Test
+    fun `reconoce los videos por su tipo`() {
+        assertTrue(MyStatuses.isVideo("video/mp4"))
+        assertFalse(MyStatuses.isVideo("image/jpeg"))
+        assertFalse(MyStatuses.isVideo(null))
+    }
+
+    @Test
+    fun `el tamano y las vistas se leen bien`() {
+        assertEquals("1.5 MB", MyStatuses.sizeLabel(1_572_864).replace(',', '.'))
+        assertEquals("300 KB", MyStatuses.sizeLabel(300 * 1024))
+        assertEquals("Todavía no lo vio nadie", MyStatuses.viewsLabel(0))
+        assertEquals("Lo vio 1 persona", MyStatuses.viewsLabel(1))
+        assertEquals("Lo vieron 7 personas", MyStatuses.viewsLabel(7))
+    }
 }

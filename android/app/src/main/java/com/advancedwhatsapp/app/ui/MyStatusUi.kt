@@ -65,6 +65,7 @@ import coil.compose.AsyncImage
 import com.advancedwhatsapp.app.data.Actions
 import com.advancedwhatsapp.app.data.MyStatus
 import com.advancedwhatsapp.app.data.MyStatuses
+import com.advancedwhatsapp.app.data.StatusViewer
 import com.advancedwhatsapp.app.data.Photos
 import com.advancedwhatsapp.app.data.logged
 import kotlinx.coroutines.Dispatchers
@@ -115,7 +116,7 @@ fun MyStatusSection(onNew: () -> Unit) {
             }
             Column(Modifier.padding(start = 12.dp)) {
                 Text("Nuevo estado", color = C.text, fontWeight = FontWeight.Medium)
-                Text("Texto o foto, ahora o programado", color = C.text2, fontSize = 13.sp)
+                Text("Texto, foto o video, ahora o programado", color = C.text2, fontSize = 13.sp)
             }
         }
         items.forEach { s ->
@@ -123,7 +124,7 @@ fun MyStatusSection(onNew: () -> Unit) {
                 Box(
                     Modifier.padding(start = 8.dp).size(36.dp).clip(CircleShape).background(if (s.type == "text") statusColor(s.background) else C.raised),
                     contentAlignment = Alignment.Center,
-                ) { Text(if (s.type == "text") "Aa" else "📷", color = Color.White, fontSize = 13.sp) }
+                ) { Text(if (s.type == "text") "Aa" else if (s.type == "video") "🎬" else "📷", color = Color.White, fontSize = 13.sp) }
                 Column(Modifier.padding(start = 20.dp).weight(1f)) {
                     Text(s.text.ifBlank { if (s.type == "video") "Video" else "Foto" }, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(stateLabel(s), color = if (s.state == "failed" || s.state == "expired") C.ember else C.text2, fontSize = 13.sp)
@@ -134,12 +135,36 @@ fun MyStatusSection(onNew: () -> Unit) {
 
     selected?.let { s ->
         val sent = s.state == "sent"
+        // Quién lo vio (solo los publicados): se pide al abrir y se refresca mientras está abierto
+        var viewers by remember(s.id) { mutableStateOf<List<StatusViewer>?>(null) }
+        LaunchedEffect(s.id) {
+            val id = s.messageId
+            if (!sent || id == null) return@LaunchedEffect
+            while (true) {
+                viewers = withContext(Dispatchers.IO) { logged("MyStatusUi") { MyStatuses.viewers(id) }.getOrNull() } ?: viewers
+                delay(15_000)
+            }
+        }
         AlertDialog(
             onDismissRequest = { selected = null },
             title = { Text(if (sent) "Estado publicado" else "Estado programado") },
             text = {
                 Column {
                     Text(stateLabel(s))
+                    if (sent) {
+                        val v = viewers
+                        Text(if (v == null) "Viendo quién lo vio…" else MyStatuses.viewsLabel(v.size), color = C.accent, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
+                        if (!v.isNullOrEmpty()) {
+                            Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(top = 4.dp)) {
+                                v.forEach { w ->
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                        Text(w.name, color = C.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        Text(chatTime(w.at), color = C.text3, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     s.error?.takeIf { !sent }?.let { Text(it, color = C.text2, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
                     Column(Modifier.padding(top = 10.dp)) {
                         if (sent && s.messageId != null) {
@@ -186,6 +211,7 @@ fun NewStatusScreen(onDone: () -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     var background by rememberSaveable { mutableStateOf(MyStatuses.BACKGROUNDS.first()) }
     var photo by rememberSaveable { mutableStateOf<String?>(null) }
+    var isVideo by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var audience by remember { mutableStateOf<Int?>(null) }
 
@@ -197,12 +223,21 @@ fun NewStatusScreen(onDone: () -> Unit) {
         if (uri == null) return@rememberLauncherForActivityResult
         busy = true
         scope.launch {
+            val video = MyStatuses.isVideo(context.contentResolver.getType(uri))
             val result = withContext(Dispatchers.IO) {
-                logged("MyStatusUi") { Actions.importUri(uri).first.also { Photos.prepare(it) }.absolutePath }
+                logged("MyStatusUi") {
+                    val file = Actions.importUri(uri).first
+                    if (video && file.length() > MyStatuses.MAX_VIDEO_BYTES) {
+                        file.delete()
+                        throw IllegalStateException("El video pesa más de ${MyStatuses.sizeLabel(MyStatuses.MAX_VIDEO_BYTES)}: elegí uno más corto.")
+                    }
+                    if (!video) Photos.prepare(file)
+                    file.absolutePath
+                }
             }
             busy = false
-            result.onSuccess { photo?.let { old -> File(old).delete() }; photo = it }
-                .onFailure { toast(context, it.message ?: "No se pudo abrir la foto.") }
+            result.onSuccess { photo?.let { old -> File(old).delete() }; photo = it; isVideo = video }
+                .onFailure { toast(context, it.message ?: "No se pudo abrir el archivo.") }
         }
     }
 
@@ -215,7 +250,7 @@ fun NewStatusScreen(onDone: () -> Unit) {
         busy = true
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                logged("MyStatusUi") { MyStatuses.publish(text, background, photo?.let { File(it) }, at) }
+                logged("MyStatusUi") { MyStatuses.publish(text, background, photo?.let { File(it) }, at, isVideo) }
             }
             busy = false
             result.onSuccess {
@@ -260,15 +295,24 @@ fun NewStatusScreen(onDone: () -> Unit) {
                     }
                 }
             } else {
-                AsyncImage(File(image), "Foto del estado", Modifier.fillMaxWidth().heightIn(max = 380.dp), contentScale = ContentScale.Fit)
-                Field(text, { text = it.take(MyStatuses.MAX_TEXT) }, "Texto de la foto (opcional)", Modifier.fillMaxWidth().padding(vertical = 10.dp))
+                if (isVideo) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 160.dp).clip(RoundedCornerShape(16.dp)).background(C.raised), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("🎬", fontSize = 40.sp)
+                            Text("Video · ${MyStatuses.sizeLabel(File(image).length())}", color = C.text2, modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
+                } else {
+                    AsyncImage(File(image), "Foto del estado", Modifier.fillMaxWidth().heightIn(max = 380.dp), contentScale = ContentScale.Fit)
+                }
+                Field(text, { text = it.take(MyStatuses.MAX_TEXT) }, if (isVideo) "Texto del video (opcional)" else "Texto de la foto (opcional)", Modifier.fillMaxWidth().padding(vertical = 10.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = !busy, onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                    Text(if (photo == null) "Elegir foto" else "Cambiar foto")
+                OutlinedButton(enabled = !busy, onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) {
+                    Text(if (photo == null) "Elegir foto o video" else "Cambiar foto o video")
                 }
                 if (photo != null) {
-                    TextButton(enabled = !busy, onClick = { photo?.let { File(it).delete() }; photo = null }) { Text("Solo texto") }
+                    TextButton(enabled = !busy, onClick = { photo?.let { File(it).delete() }; photo = null; isVideo = false }) { Text("Solo texto") }
                 }
             }
             audience?.let {

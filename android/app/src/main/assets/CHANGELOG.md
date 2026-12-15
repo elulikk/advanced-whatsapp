@@ -2,6 +2,11 @@
 
 Tiniebla Studio — San Martín de los Andes, Argentina
 
+## 0.6.28
+
+- Estados: ahora también podés publicar o programar un video (hasta 64 MB), con su texto.
+- En Estados › «Mi estado», al tocar uno publicado ves cuántas personas lo vieron y quiénes, con la hora; se actualiza solo mientras lo mirás.
+
 ## 0.6.27
 
 - Tags de chats, los mismos que en la PC (Familia, Amigo, Trabajo, Urgente…): mantené apretado un chat › «Poner tags», o creá uno nuevo con forma y color.
