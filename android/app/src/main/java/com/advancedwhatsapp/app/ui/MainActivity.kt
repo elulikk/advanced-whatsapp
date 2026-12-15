@@ -29,15 +29,18 @@ import com.advancedwhatsapp.app.AppState
 import com.advancedwhatsapp.app.ai.Psych
 import com.advancedwhatsapp.app.data.Actions
 import com.advancedwhatsapp.app.data.ChatLock
+import com.advancedwhatsapp.app.data.Drafts
 import com.advancedwhatsapp.app.data.Organization
+import com.advancedwhatsapp.app.data.WaLinks
 import com.advancedwhatsapp.app.gateway.GatewayService
 import com.advancedwhatsapp.app.notify.Notifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // FragmentActivity (hereda de ComponentActivity): BiometricPrompt lo necesita para pedir la huella
 class MainActivity : FragmentActivity() {
-    private val pendingChat = mutableStateOf<String?>(null)
+    private val pendingRoute = mutableStateOf<String?>(null)   // pantalla a abrir por una notificación o un enlace
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,11 +49,11 @@ class MainActivity : FragmentActivity() {
         GatewayService.start(this)
         if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         // Al girar el celular se recrea la actividad con el mismo intent: no hay que volver a abrir ese chat
-        if (savedInstanceState == null) pendingChat.value = intent.getStringExtra(Notifier.EXTRA_CHAT)
+        if (savedInstanceState == null) handle(intent)
         setContent {
             AppTheme {
                 Box(Modifier.fillMaxSize()) {
-                    AppNav(pendingChat.value) { pendingChat.value = null }
+                    AppNav(pendingRoute.value) { pendingRoute.value = null }
                     WhatsNewDialog()
                     AppLockOverlay()   // bloqueo de la app entera (opcional), por encima de todo
                 }
@@ -60,7 +63,35 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(Notifier.EXTRA_CHAT)?.let { pendingChat.value = it }
+        handle(intent)
+    }
+
+    private fun chatRoute(jid: String) = "chat/${Uri.encode(jid)}"
+
+    private fun handle(intent: Intent) {
+        intent.getStringExtra(Notifier.EXTRA_CHAT)?.let {
+            pendingRoute.value = chatRoute(it)
+            return
+        }
+        // Reabrir desde «Recientes» trae el mismo intent: no hay que volver a procesar el enlace
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent.action == Intent.ACTION_VIEW) openLink(intent.dataString ?: return)
+    }
+
+    /** Un enlace wa.me o whatsapp://: abre el chat del número con su texto como borrador, sin mandar nada. */
+    private fun openLink(uri: String) {
+        val link = WaLinks.parse(uri) ?: return
+        if (link.phone.isEmpty()) {
+            pendingRoute.value = "new"
+            return
+        }
+        lifecycleScope.launch(Dispatchers.IO) {
+            val jid = WaLinks.resolveChat(link.phone) ?: return@launch
+            withContext(Dispatchers.Main) {
+                if (link.text.isNotEmpty()) Drafts.incoming[jid] = link.text
+                pendingRoute.value = chatRoute(jid)
+            }
+        }
     }
 
     // Igual que en la PC: "en línea" solo con la app al frente
@@ -80,7 +111,7 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
-private fun AppNav(pendingChat: String?, onChatOpened: () -> Unit) {
+private fun AppNav(pendingRoute: String?, onRouteOpened: () -> Unit) {
     val nav = rememberNavController()
     val conn by AppState.connection.collectAsStateWithLifecycle()
     var linkShown by remember { mutableStateOf(false) }
@@ -97,10 +128,10 @@ private fun AppNav(pendingChat: String?, onChatOpened: () -> Unit) {
             if (here == "link") nav.popBackStack()
         }
     }
-    LaunchedEffect(pendingChat) {
-        if (pendingChat != null) {
-            nav.navigate("chat/${Uri.encode(pendingChat)}") { launchSingleTop = true }
-            onChatOpened()
+    LaunchedEffect(pendingRoute) {
+        if (pendingRoute != null) {
+            nav.navigate(pendingRoute) { launchSingleTop = true }
+            onRouteOpened()
         }
     }
 

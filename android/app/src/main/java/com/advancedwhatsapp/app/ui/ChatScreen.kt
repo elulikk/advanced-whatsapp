@@ -133,6 +133,7 @@ import com.advancedwhatsapp.app.data.AutoDownload
 import com.advancedwhatsapp.app.data.Chat
 import com.advancedwhatsapp.app.data.Db
 import com.advancedwhatsapp.app.data.Downloads
+import com.advancedwhatsapp.app.data.Drafts
 import com.advancedwhatsapp.app.data.Extras
 import com.advancedwhatsapp.app.data.Message
 import com.advancedwhatsapp.app.data.PhotoQueue
@@ -153,6 +154,7 @@ import java.io.File
 private const val PAGE = 60
 private const val RELOAD_GAP_MS = 120L      // una ráfaga de tildes o mensajes se junta en pocas recargas
 private const val MARK_READ_GAP_MS = 2000L  // los tildes azules salen como mucho cada 2 s
+private const val DRAFT_SAVE_MS = 800L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -167,7 +169,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
     var replyTo by remember { mutableStateOf<Message?>(null) }
     var forwarding by remember { mutableStateOf<Message?>(null) }
     // El borrador guarda también el cursor: los emojis se insertan donde está. `draft` es solo su texto.
-    val draftState = remember { mutableStateOf(TextFieldValue("")) }
+    val draftState = remember { Drafts.get(jid).let { mutableStateOf(TextFieldValue(it, TextRange(it.length))) } }
     val draftText = remember { DraftText(draftState) }
     var draft by draftText
     var emojiOpen by rememberSaveable { mutableStateOf(false) }
@@ -321,6 +323,28 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
     LaunchedEffect(jid) {
         withContext(Dispatchers.IO) { Actions.chatPresence(jid, subscribe = true) }
     }
+    // El borrador sobrevive: se guarda al dejar de escribir, al salir del chat y al irse la app a segundo plano
+    LaunchedEffect(jid, draft) {
+        delay(DRAFT_SAVE_MS)
+        Drafts.set(jid, draft)
+    }
+    DisposableEffect(jid, owner) {
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE) Drafts.set(jid, draftState.value.text) }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            Drafts.set(jid, draftState.value.text)
+        }
+    }
+    // Texto que llegó por un enlace o al compartir: se suma a lo escrito, sin mandarlo
+    val incomingText = Drafts.incoming[jid]
+    LaunchedEffect(incomingText) {
+        if (incomingText != null) {
+            draft = Drafts.merge(draft, incomingText)
+            Drafts.incoming.remove(jid)
+        }
+    }
+
     // Carga al abrir, al pedir mensajes más viejos (limit) y ante cada cambio de este chat
     LaunchedEffect(jid, owner, limit) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {

@@ -2,6 +2,12 @@
 
 Tiniebla Studio — San Martín de los Andes, Argentina
 
+## 0.6.19
+
+- Lo que escribís y no mandás queda guardado en cada chat (aunque cierres la app) y se ve como «Borrador» en la lista.
+- Los enlaces «Enviar WhatsApp» (wa.me, whatsapp://) se abren acá, con el texto como borrador para revisarlo. Si no
+  se abren solos, activalo en Ajustes › Enlaces de WhatsApp.
+
 ## 0.6.18
 
 - Más rápida y con menos gasto de batería: el chat abierto ya no se recarga entero por cada tilde y la lista de chats

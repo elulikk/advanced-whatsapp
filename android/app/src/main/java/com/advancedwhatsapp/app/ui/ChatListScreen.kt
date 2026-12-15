@@ -89,6 +89,7 @@ import com.advancedwhatsapp.app.ai.SmartFeatures
 import com.advancedwhatsapp.app.data.ChatFilter
 import com.advancedwhatsapp.app.data.ChatTab
 import com.advancedwhatsapp.app.data.Db
+import com.advancedwhatsapp.app.data.Drafts
 import com.advancedwhatsapp.app.data.Organization
 import com.advancedwhatsapp.app.data.SmartFolder
 import com.advancedwhatsapp.app.data.Statuses
@@ -478,7 +479,13 @@ private fun ChatRow(chat: Chat, tabs: List<ChatTab>, onClick: () -> Unit, onMark
                     Text(chatTime(chat.lastTime), color = if (chat.unread != 0) C.accent else C.text3, fontSize = 12.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (locked) ChatLock.LOCKED_PREVIEW else if (needsReply) "↩ ${chat.lastText}" else chat.lastText, color = if (needsReply && !locked) C.accent else C.text2, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    val unsent = if (locked) null else Drafts.previews[chat.jid]
+                    if (unsent != null) {
+                        Text("Borrador: ", color = C.warn, fontSize = 14.sp, maxLines = 1)
+                        Text(unsent, color = C.text2, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    } else {
+                        Text(if (locked) ChatLock.LOCKED_PREVIEW else if (needsReply) "↩ ${chat.lastText}" else chat.lastText, color = if (needsReply && !locked) C.accent else C.text2, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    }
                     if (chat.isMuted) Icon(Icons.Default.NotificationsOff, "Silenciado", tint = C.text3, modifier = Modifier.size(16.dp).padding(start = 2.dp))
                     if (chat.pinned) Icon(Icons.Default.PushPin, "Fijado", tint = C.text3, modifier = Modifier.size(16.dp).padding(start = 2.dp))
                     if (chat.unread != 0) {

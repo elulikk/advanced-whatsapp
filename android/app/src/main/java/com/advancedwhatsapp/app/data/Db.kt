@@ -1084,6 +1084,17 @@ object Db {
         }
     }
 
+    /** El chat que ya existe con alguno de esos números, por su JID de teléfono o por su LID. */
+    fun chatForNumbers(numbers: List<String>): String? {
+        numbers.forEach { n -> getChat("$n@s.whatsapp.net")?.let { return it.jid } }
+        val map = lidMap()
+        for (lid in map.keys()) {
+            if (map.optString(lid).substringBefore('@').substringBefore(':').filter(Char::isDigit) !in numbers) continue
+            getChat(if ('@' in lid) lid else "$lid@lid")?.let { return it.jid }
+        }
+        return null
+    }
+
     /** Teléfono de un chat en dígitos, si se conoce. */
     fun phoneOf(chat: Chat): String {
         chat.phone?.filter(Char::isDigit)?.takeIf { it.isNotEmpty() }?.let { return it }

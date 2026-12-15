@@ -247,6 +247,13 @@ fun SettingsScreen(onBack: () -> Unit, onExtras: () -> Unit = {}, onPrivacy: () 
 
             UpdateSettings()
 
+            Section("Enlaces de WhatsApp")
+            Text(
+                "Para que los «Enviar WhatsApp» de las páginas (wa.me) se abran acá: activá los enlaces admitidos en la pantalla de Android.",
+                color = C.text2, fontSize = 13.sp,
+            )
+            OutlinedButton(onClick = { openLinkSettings(c) }, modifier = Modifier.fillMaxWidth()) { Text("Abrir enlaces con esta app") }
+
             OutlinedButton(onClick = onAbout, modifier = Modifier.fillMaxWidth()) { Text("Acerca de, novedades y registro") }
             Text("Versión ${BuildConfig.VERSION_NAME} · Tiniebla Studio", color = C.text3, fontSize = 12.sp)
         }
@@ -389,3 +396,9 @@ private fun WhatsAppNotificationsSetting() {
     }
 }
 
+/** «Abrir de forma predeterminada» de la app; antes de Android 12, la ficha de la app. */
+private fun openLinkSettings(c: android.content.Context) {
+    val action = if (android.os.Build.VERSION.SDK_INT >= 31) Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS
+    else Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+    c.startActivity(Intent(action, Uri.parse("package:${c.packageName}")))
+}
