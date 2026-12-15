@@ -1,6 +1,7 @@
 package com.advancedwhatsapp.app
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.advancedwhatsapp.app.data.Db
@@ -42,7 +43,18 @@ class App : Application() {
                     description = "Aviso fijo mientras la app mantiene la conexión con WhatsApp"
                     setShowBadge(false)
                 },
-                NotificationChannel(CH_MESSAGES, "Mensajes", NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CH_MESSAGES, "Mensajes", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Mensajes nuevos de tus chats individuales, con el texto completo y Responder"
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                },
+                NotificationChannel(CH_GROUPS, "Grupos", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Mensajes nuevos de grupos (se activan en Ajustes > Notificaciones)"
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                },
+                NotificationChannel(CH_QUIET, "Mensajes silenciosos", NotificationManager.IMPORTANCE_LOW).apply {
+                    description = "Mensajes que llegan atrasados al reconectar: se muestran sin sonido para no hacer una ráfaga"
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                },
                 NotificationChannel(CH_UPDATES, "Actualizaciones", NotificationManager.IMPORTANCE_LOW).apply {
                     description = "Avisa cuando hay una versión nueva de la app"
                 },
@@ -59,6 +71,8 @@ class App : Application() {
     companion object {
         const val CH_SERVICE = "conexion"
         const val CH_MESSAGES = "mensajes"
+        const val CH_GROUPS = "mensajes_grupos"
+        const val CH_QUIET = "mensajes_silenciosos"
         const val CH_CALLS = "llamadas"
         const val CH_UPDATES = "actualizaciones"
         const val CH_ALERTS = "avisos"

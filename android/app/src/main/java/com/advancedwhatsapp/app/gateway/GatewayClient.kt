@@ -9,7 +9,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-class GatewayException(message: String, val code: Int = 0) : Exception(message)
+/** unreachable: el gateway no atendió (todavía arranca o no corre): se puede reintentar sin riesgo de duplicar. */
+class GatewayException(message: String, val code: Int = 0, val unreachable: Boolean = false) : Exception(message)
 
 /** API local del gateway (las mismas rutas que usa la app de escritorio). Bloqueante: usar fuera del hilo principal. */
 object GatewayClient {
@@ -44,7 +45,10 @@ object GatewayClient {
                 return data
             }
         } catch (e: java.io.IOException) {
-            throw GatewayException("El servicio de WhatsApp todavía está arrancando. Probá de nuevo en unos segundos.")
+            throw GatewayException(
+                "El servicio de WhatsApp todavía está arrancando. Probá de nuevo en unos segundos.",
+                unreachable = e is java.net.ConnectException,
+            )
         }
     }
 

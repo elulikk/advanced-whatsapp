@@ -3,6 +3,13 @@
 ## Sin publicar
 
 ### Nuevo
+- **Notificaciones de Android al estilo WhatsApp**: se lee el mensaje completo (hasta 300 caracteres) con la foto del
+  contacto, y en los grupos el autor y la inicial de cada uno; varios chats se juntan debajo de un resumen
+  («5 mensajes de 3 chats»). Los archivos se ven legibles: «🎤 Audio 0:12», «🎥 Video 0:34», «📹 Video circular»,
+  «👾 GIF», «📷 Foto: pie», y ya no se repite «📍 Ubicación: 📍 Ubicación». «Responder» desde la notificación, si la
+  app estaba dormida, arranca la conexión y reintenta unos segundos (sin duplicar) antes de avisar que no salió.
+  Canales nuevos: **Grupos** y **Mensajes silenciosos** (lo que llega atrasado al reconectar, sin ráfaga de sonidos), y
+  en la pantalla de bloqueo con contenido oculto dice «3 mensajes nuevos» en vez de «Contenido oculto». Acento azul.
 - **«Actualizar Advanced WhatsApp» igual que ERIK** (PC): busca sola al minuto de abrir y cada 3 h; el botón abre una ventana
   con lo que trae la versión nueva (las novedades del changelog y los cambios) y «Actualizar ahora» la baja con barra de
   progreso y sus pasos (bajar, dependencias, revisar que arranque, instalar, reiniciar) **sin cortar la app**: prepara una

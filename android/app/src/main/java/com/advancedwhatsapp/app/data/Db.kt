@@ -456,8 +456,9 @@ object Db {
         "document" -> if (text.isNotEmpty()) "📄 Archivo: $text" else "📄 Archivo"
         "audio" -> "🎵 Nota de voz"
         "sticker" -> "🎨 Sticker"
-        "location" -> if (text.isNotEmpty()) "📍 Ubicación: $text" else "📍 Ubicación"
-        "contact" -> if (text.isNotEmpty()) "👤 $text" else "👤 Contacto"
+        // El gateway ya manda «📍 Ubicación: …» y «👤 Contacto: …»: no se repite el prefijo
+        "location" -> if (text.startsWith("📍")) text else if (text.isNotEmpty()) "📍 Ubicación: $text" else "📍 Ubicación"
+        "contact" -> if (text.startsWith("👤") || text.startsWith("👥")) text else if (text.isNotEmpty()) "👤 $text" else "👤 Contacto"
         "revoked" -> "🚫 Mensaje eliminado"
         else -> text
     }

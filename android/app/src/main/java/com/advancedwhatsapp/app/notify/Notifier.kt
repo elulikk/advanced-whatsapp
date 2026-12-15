@@ -28,6 +28,8 @@ import com.advancedwhatsapp.app.data.Chat
 import com.advancedwhatsapp.app.data.ChatLock
 import com.advancedwhatsapp.app.data.Db
 import com.advancedwhatsapp.app.data.Photos
+import com.advancedwhatsapp.app.gateway.GatewayException
+import com.advancedwhatsapp.app.gateway.GatewayService
 import com.advancedwhatsapp.app.ui.MainActivity
 import org.json.JSONObject
 import kotlin.concurrent.thread
@@ -67,13 +69,35 @@ object Notifier {
         thread(name = "notify-audio") { runCatching { message(jid) } }
     }
 
-    /** Texto de un mensaje en la notificación: los audios transcriptos se leen enteros (también en el reloj). */
-    private fun notificationText(m: com.advancedwhatsapp.app.data.Message): String {
-        val t = m.transcript?.trim().orEmpty()
-        if (m.mediaType == "audio" && t.isNotEmpty() && !t.startsWith("(")) {
-            return "🎤 " + if (t.length > TRANSCRIPT_MAX_CHARS) t.take(TRANSCRIPT_MAX_CHARS).trimEnd() + "…" else t
+    /** Texto de un mensaje en la notificación: completo, con el tipo de archivo legible y los audios transcriptos enteros. */
+    private fun notificationText(m: com.advancedwhatsapp.app.data.Message): String =
+        NotificationText.describe(m.mediaType, m.text, m.mediaRaw, m.transcript)
+
+    /** Lo que muestra el resumen de grupo por cada chat con aviso puesto. */
+    private data class Shown(val title: String, val line: String, val count: Int, val whenMs: Long)
+    private val shown = LinkedHashMap<String, Shown>()
+    private val memberIcons = object : LinkedHashMap<String, Icon>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Icon>?) = size > 64
+    }
+
+    /** Integrante de un grupo con su foto (si también es contacto) o su inicial en color, como en WhatsApp. */
+    private fun member(jid: String?, name: String): Person {
+        val key = jid ?: name
+        val icon = synchronized(memberIcons) { memberIcons[key] } ?: run {
+            val photo = jid?.let { Db.getChat(it)?.avatarPath }?.let { p -> runCatching { decodeAvatar(p) }.getOrNull() }
+            Icon.createWithBitmap(photo ?: letterAvatar(name, key)).also { synchronized(memberIcons) { memberIcons[key] = it } }
         }
-        return Db.preview(m.mediaType, m.text).ifEmpty { "Mensaje" }
+        return Person.Builder().setName(name).setKey(key).setIcon(icon).build()
+    }
+
+    /** Canal del aviso: grupos aparte; lo que llega atrasado (al reconectar) va sin sonido para no disparar una ráfaga. */
+    private fun channelFor(jid: String, isGroup: Boolean, newestSec: Long, alert: Boolean): String {
+        if (!alert) nm.activeNotifications.firstOrNull { it.id == idFor(jid) }?.notification?.channelId?.let { return it }
+        return when {
+            System.currentTimeMillis() / 1000 - newestSec > CATCH_UP_SEC -> App.CH_QUIET
+            isGroup -> App.CH_GROUPS
+            else -> App.CH_MESSAGES
+        }
     }
 
     /** alert = false actualiza lo que ya se ve sin volver a sonar. */
@@ -90,16 +114,14 @@ object Notifier {
         val icon = Icon.createWithBitmap(avatarBitmap(chat))
         val person = Person.Builder().setName(chat.name).setKey(jid).setIcon(icon).build()
         publishShortcut(jid, chat.name, person, icon)
-        val me = Person.Builder().setName("Yo").build()
+        val me = Person.Builder().setName("Yo").setKey("yo").build()
         val style = Notification.MessagingStyle(me)
+        // En grupos: título del grupo y el autor de cada mensaje; en un chat individual, el contacto con su foto
         if (chat.isGroup) style.setConversationTitle(chat.name).setGroupConversation(true)
-        val members = HashMap<String, Person>()
         val locked = ChatLock.isLocked(jid)
         for (m in if (locked) pending.takeLast(1) else pending) {
             val text = if (locked) ChatLock.LOCKED_NOTIFICATION else notificationText(m)
-            val sender = if (!chat.isGroup) person else members.getOrPut(m.senderJid ?: m.senderName.orEmpty()) {
-                Person.Builder().setName(m.senderName?.ifEmpty { null } ?: "Alguien").setKey(m.senderJid).build()
-            }
+            val sender = if (!chat.isGroup) person else member(m.senderJid, m.senderName?.ifEmpty { null } ?: "Alguien")
             style.addMessage(Notification.MessagingStyle.Message(text, m.timestamp * 1000, sender))
         }
 
@@ -119,36 +141,105 @@ object Notifier {
         val last = pending.last()
         val lastText = if (locked) ChatLock.LOCKED_NOTIFICATION else notificationText(last)
         val lastLine = if (chat.isGroup && !locked) "${last.senderName?.ifEmpty { null } ?: "Alguien"}: $lastText" else lastText
+        val count = if (chat.unread > 0) chat.unread else pending.size
+        val channel = channelFor(jid, chat.isGroup, last.timestamp, alert)
+        // Pantalla de bloqueo con «ocultar contenido sensible»: un aviso genérico en vez de «Contenido oculto»
+        val public = Notification.Builder(ctx, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(ACCENT)
+            .setContentTitle("Advanced WhatsApp")
+            .setContentText(if (count == 1) "1 mensaje nuevo" else "$count mensajes nuevos")
+            .build()
         nm.notify(
             idFor(jid),
-            Notification.Builder(ctx, App.CH_MESSAGES)
+            Notification.Builder(ctx, channel)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setColor(ACCENT)
                 .setContentTitle(chat.name)
                 .setContentText(lastLine)
                 .setStyle(style)
+                .setWhen(last.timestamp * 1000)
+                .setShowWhen(true)
                 .setContentIntent(openChat(jid))
+                .setDeleteIntent(broadcast(jid, ACTION_DISMISS, PendingIntent.FLAG_IMMUTABLE))
                 .setAutoCancel(true)
                 .setCategory(Notification.CATEGORY_MESSAGE)
                 .setShortcutId(jid)
-                .setNumber(if (chat.unread > 0) chat.unread else pending.size)
+                .setNumber(count)
                 .setOnlyAlertOnce(!alert)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(public)
+                .setGroup(GROUP_KEY)
+                .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
                 .addAction(reply)
                 .addAction(read)
                 .build()
         )
+        synchronized(shown) {
+            shown.remove(jid)
+            shown[jid] = Shown(chat.name, lastLine, count, last.timestamp * 1000)
+        }
+        updateSummary()
+    }
+
+    /**
+     * Resumen del grupo de avisos («5 mensajes de 3 chats»), como en WhatsApp: Android junta las conversaciones debajo
+     * y, en relojes y pantallas chicas, muestra estas líneas. Sale de [shown] porque el sistema publica en diferido y
+     * leer las notificaciones activas justo después de publicar no siempre las incluye.
+     */
+    private fun updateSummary() {
+        val items = synchronized(shown) { shown.values.toList() }
+        if (items.isEmpty()) {
+            nm.cancel(SUMMARY_ID)
+            return
+        }
+        val total = items.sumOf { it.count.coerceAtLeast(1) }
+        val summary = (if (total == 1) "1 mensaje" else "$total mensajes") +
+            if (items.size > 1) " de ${items.size} chats" else ""
+        val inbox = Notification.InboxStyle().setSummaryText(summary)
+        items.sortedByDescending { it.whenMs }.take(6).forEach { inbox.addLine("${it.title}: ${it.line}") }
+        nm.notify(
+            SUMMARY_ID,
+            Notification.Builder(ctx, App.CH_MESSAGES)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(ACCENT)
+                .setContentTitle("Advanced WhatsApp")
+                .setContentText(summary)
+                .setSubText(summary)
+                .setStyle(inbox)   // sin número: el globo del ícono ya suma el de cada chat
+                .setCategory(Notification.CATEGORY_MESSAGE)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setContentIntent(PendingIntent.getActivity(
+                    ctx, SUMMARY_ID, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                .setDeleteIntent(broadcast("", ACTION_DISMISS_ALL, PendingIntent.FLAG_IMMUTABLE))
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setGroup(GROUP_KEY)
+                .setGroupSummary(true)
+                .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+                .build()
+        )
+    }
+
+    /** El usuario deslizó el aviso de un chat (o todo el grupo): el resumen deja de contarlo. */
+    fun dismissed(jid: String?) {
+        synchronized(shown) { if (jid.isNullOrEmpty()) shown.clear() else shown.remove(jid) }
+        updateSummary()
     }
 
     /** Un mensaje avisado se editó o se borró: la notificación no puede seguir mostrando el texto viejo. */
     fun refresh(jid: String) {
         val id = idFor(jid)
         if (nm.activeNotifications.none { it.id == id }) return
-        if (Db.unreadMessages(jid).none { it.mediaType != "revoked" }) nm.cancel(id) else message(jid, alert = false)
+        if (Db.unreadMessages(jid).none { it.mediaType != "revoked" }) cancel(jid) else message(jid, alert = false)
     }
 
     /** Reemplaza la notificación del chat: Android deja de mostrar "enviando" recién cuando esta cambia. */
     fun replyFailed(jid: String, text: String) {
         val name = Db.getChat(jid)?.name.orEmpty()
+        synchronized(shown) { shown.remove(jid) }
+        updateSummary()
         nm.notify(
             idFor(jid),
             Notification.Builder(ctx, App.CH_MESSAGES)
@@ -197,8 +288,8 @@ object Notifier {
         var body = "🗑 Eliminó un mensaje"
         if (!ChatLock.isLocked(jid)) {
             Db.revokedOriginal(msgId)?.let { o ->
-                val preview = Db.preview(o.optString("media_type", "text"), o.optString("text")).trim()
-                if (preview.isNotEmpty()) body += ": «${preview.take(TRANSCRIPT_MAX_CHARS)}»"
+                val preview = NotificationText.describe(o.optString("media_type", "text"), o.optString("text")).trim()
+                if (preview.isNotEmpty() && preview != "Mensaje") body += ": «${preview.take(TRANSCRIPT_MAX_CHARS)}»"
             }
         }
         val push = d.optString("push_name").takeUnless { d.isNull("push_name") }.orEmpty()
@@ -341,7 +432,12 @@ object Notifier {
         }
     }
 
-    fun cancel(jid: String) = nm.cancel(idFor(jid))
+    /** Al abrir o leer el chat: se quita su aviso y el resumen se pone al día (o se va si era el último). */
+    fun cancel(jid: String) {
+        nm.cancel(idFor(jid))
+        val had = synchronized(shown) { shown.remove(jid) != null }
+        if (had) updateSummary()
+    }
 
     /**
      * El globo del ícono sale de las notificaciones que siguen puestas: se quitan las de los chats ya leídos y se
@@ -350,10 +446,12 @@ object Notifier {
     fun sync() {
         runCatching {
             for (sbn in nm.activeNotifications) {
-                if (sbn.notification.channelId != App.CH_MESSAGES) continue
+                if (sbn.notification.channelId !in MESSAGE_CHANNELS || sbn.id == SUMMARY_ID) continue
                 val jid = sbn.notification.shortcutId ?: continue   // las de aviso de falla no llevan atajo: se dejan
                 refresh(jid)
             }
+            // Tras reiniciar la app el resumen no sabe qué quedó puesto: si no quedó ningún chat, se va
+            if (synchronized(shown) { shown.isEmpty() }) nm.cancel(SUMMARY_ID)
         }
     }
 
@@ -371,24 +469,38 @@ object Notifier {
 
     const val ACTION_REPLY = "responder"
     const val ACTION_READ = "leido"
+    const val ACTION_DISMISS = "descartado"
+    const val ACTION_DISMISS_ALL = "descartados"
     const val KEY_REPLY = "respuesta"
-    const val ACCENT = 0xFF1FA37F.toInt()
+    const val ACCENT = 0xFF3B8BEB.toInt()   // azul del tema
+    private const val GROUP_KEY = "com.advancedwhatsapp.app.MENSAJES"
+    private const val SUMMARY_ID = 0x7003
+    private const val CATCH_UP_SEC = 10 * 60L
+    private val MESSAGE_CHANNELS = setOf(App.CH_MESSAGES, App.CH_GROUPS, App.CH_QUIET)
     private const val AVATAR_PX = 192
     private const val CALL_TIMEOUT_MS = 90_000L
     private val AVATAR_COLORS = intArrayOf(
-        0xFF1FA37F.toInt(), 0xFF2F7FBF.toInt(), 0xFF8E5BC2.toInt(), 0xFFC2566F.toInt(), 0xFFD9822B.toInt(), 0xFF4C8C5A.toInt(),
+        0xFF3B8BEB.toInt(), 0xFF1FA37F.toInt(), 0xFF8E5BC2.toInt(), 0xFFC2566F.toInt(), 0xFFD9822B.toInt(), 0xFF4C8C5A.toInt(),
     )
 }
 
+/**
+ * Acciones de la notificación: «Responder» (inline), «Marcar como leído» y el descarte. Si el proceso estaba dormido y
+ * el gateway todavía no levantó, lo arranca y reintenta el envío unos segundos antes de dar la respuesta por fallida.
+ */
 class NotificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            Notifier.ACTION_DISMISS -> { Notifier.dismissed(intent.getStringExtra(Notifier.EXTRA_CHAT)); return }
+            Notifier.ACTION_DISMISS_ALL -> { Notifier.dismissed(null); return }
+        }
         val jid = intent.getStringExtra(Notifier.EXTRA_CHAT) ?: return
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(Notifier.KEY_REPLY)?.toString()
         val done = goAsync()
-        thread {
+        thread(name = "notify-action") {
             try {
                 if (intent.action == Notifier.ACTION_REPLY && !text.isNullOrBlank()) {
-                    if (runCatching { Actions.sendText(jid, text) }.isFailure) {
+                    if (!sendWithRetry(context, jid, text.trim())) {
                         Notifier.replyFailed(jid, text)   // lo que escribiste no puede perderse sin avisar
                         return@thread
                     }
@@ -399,5 +511,26 @@ class NotificationReceiver : BroadcastReceiver() {
                 done.finish()
             }
         }
+    }
+
+    /** Solo reintenta si el mensaje seguro no salió (gateway arrancando o sin conexión): así nunca se duplica. */
+    private fun sendWithRetry(context: Context, jid: String, text: String): Boolean {
+        val deadline = System.currentTimeMillis() + REPLY_WAIT_MS
+        var started = false
+        while (true) {
+            val error = runCatching { Actions.sendText(jid, text) }.exceptionOrNull() ?: return true
+            // No atendió (arrancando) o WhatsApp todavía no conectó (503): en los dos casos el mensaje no salió
+            val retry = error is GatewayException && (error.unreachable || error.code == 503)
+            if (!retry || System.currentTimeMillis() > deadline) return false
+            if (!started) {
+                started = true
+                runCatching { GatewayService.start(context) }
+            }
+            try { Thread.sleep(2_000) } catch (e: InterruptedException) { return false }
+        }
+    }
+
+    private companion object {
+        const val REPLY_WAIT_MS = 25_000L   // dentro del margen de goAsync() de un broadcast en segundo plano
     }
 }
