@@ -84,6 +84,9 @@ class SplashScreen(QWidget):
             QApplication.processEvents()
             time.sleep(0.01)
 
+    def porcentaje_mostrado(self) -> float:
+        return self._shown
+
     def finish(self, target_window):
         self.close()
 

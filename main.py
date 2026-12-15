@@ -11,6 +11,11 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
+# Proceso de la pantalla de carga (app/ui/splash_proceso.py): no pasa por la instancia única ni por el resto
+if "--splash-hijo" in sys.argv[1:]:
+    from app.ui.splash_proceso import correr_hijo
+    sys.exit(correr_hijo())
+
 from app.logger import log_warning
 
 ARGS = sys.argv[1:]
@@ -95,6 +100,13 @@ except OSError:
     pass
 
 _setup_logging()
+
+# La pantalla de carga arranca en su propio proceso antes de cargar Qt y los módulos pesados: aparece enseguida y
+# la llama no se traba mientras esta app importa, abre la base y espera a WhatsApp
+_SPLASH_APARTE = None
+if not BACKGROUND:
+    from app.ui.splash_proceso import crear as _crear_splash
+    _SPLASH_APARTE = _crear_splash()
 
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt, QTimer
@@ -211,7 +223,7 @@ def main():
                      daemon=True, name="advancedwhatsapp-win-integration").start()
 
     # 1. Mostrar SplashScreen inmediatamente (salvo en el inicio con Windows)
-    splash = _NoSplash() if BACKGROUND else SplashScreen()
+    splash = _NoSplash() if BACKGROUND else (_SPLASH_APARTE or SplashScreen())
     splash.show()
     app.processEvents()
 
