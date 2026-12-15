@@ -130,6 +130,8 @@ import com.advancedwhatsapp.app.ai.MessageSummary
 import com.advancedwhatsapp.app.ai.ReplyPolisher
 import com.advancedwhatsapp.app.ai.SmartFeatures
 import com.advancedwhatsapp.app.data.Actions
+import com.advancedwhatsapp.app.data.Albums
+import com.advancedwhatsapp.app.data.AutoDownload
 import com.advancedwhatsapp.app.data.Chat
 import com.advancedwhatsapp.app.data.Db
 import com.advancedwhatsapp.app.data.Downloads
@@ -173,6 +175,10 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
     var askRepeat by remember { mutableStateOf(false) }   // tras elegir la hora: ¿se repite?
     var viewerImage by remember { mutableStateOf<String?>(null) }
     val busyIds = remember { mutableStateOf(setOf<String>()) }
+    // Lo que se está bajando solo (descarga automática): la burbuja muestra la ruedita
+    val autoBusy by AutoDownload.inFlight.collectAsStateWithLifecycle()
+    // Álbumes que el usuario separó en mensajes sueltos (mantener apretado), hasta salir del chat
+    val separatedAlbums = remember { mutableStateMapOf<String, Boolean>() }
     // Transcripciones y síntesis desplegadas: por mensaje, mientras dure esta pantalla (la lista recicla las burbujas)
     val openTranscripts = remember { mutableStateMapOf<String, Boolean>() }
     val openSummaries = remember { mutableStateMapOf<String, Boolean>() }
@@ -593,21 +599,43 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
                 },
                 onUnpin = { pin -> scope.launch(Dispatchers.IO) { Extras.pin(pin, false) } },
             )
+            // Fotos seguidas del mismo remitente: un solo globo, como WhatsApp
+            val albums = remember(messages) { Albums.group(messages) }
             LazyColumn(
                 state = listState, reverseLayout = true,
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                val rows = messages.asReversed()
+                // Las fotos de un álbum (menos la primera, que lo representa) no van como filas propias
+                val inAlbum = HashSet<String>()
+                albums.forEach { (first, photos) -> if (separatedAlbums[first] != true) photos.drop(1).forEach { inAlbum.add(it.id) } }
+                val rows = if (inAlbum.isEmpty()) messages.asReversed() else messages.asReversed().filter { it.id !in inAlbum }
                 items(rows.size, key = { rows[it].id }) { i ->
                     val m = rows[i]
                     val older = rows.getOrNull(i + 1)
+                    // En un grupo, el nombre va solo en el primero de varios mensajes seguidos de la misma persona
+                    val showSender = chat?.isGroup == true && !m.fromMe && (older == null || older.fromMe || older.senderJid != m.senderJid)
+                    val album = albums[m.id]?.takeIf { separatedAlbums[m.id] != true }
                     Column {
                         if (older == null || dayKey(older.timestamp) != dayKey(m.timestamp)) DaySeparator(m.timestamp)
-                        MessageBubble(
-                            m = m, busy = m.id in busyIds.value, scope = scope,
-                            // En un grupo, el nombre va solo en el primero de varios mensajes seguidos de la misma persona
-                            showSender = chat?.isGroup == true && !m.fromMe && (older == null || older.fromMe || older.senderJid != m.senderJid),
+                        if (album != null) {
+                            AlbumBubble(
+                                album, showSender = showSender, busyIds = busyIds.value + autoBusy,
+                                onOpen = { photo ->
+                                    withBusy(photo.id) {
+                                        // Igual que una foto suelta: la primera vez solo se baja; ya bajada, se abre
+                                        val yaDescargada = photo.mediaPath?.let { File(it).exists() } == true
+                                        val path = Actions.downloadMedia(photo)
+                                        Downloads.saveCopy(File(path), Downloads.displayName(photo.text, File(path)))
+                                        if (yaDescargada) withContext(Dispatchers.Main) { viewerImage = path }
+                                    }
+                                },
+                                onAutoDownload = { photo -> AutoDownload.request(photo) },
+                                onSeparate = { separatedAlbums[m.id] = true },
+                            )
+                        } else MessageBubble(
+                            m = m, busy = m.id in busyIds.value || m.id in autoBusy, scope = scope,
+                            showSender = showSender,
                             onReply = { replyTo = m },
                             transcriptOpen = openTranscripts[m.id] == true,
                             onToggleTranscript = { openTranscripts[m.id] = openTranscripts[m.id] != true },
@@ -615,7 +643,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
                             onSetSummaryOpen = { openSummaries[m.id] = it },
                             onReact = { emoji -> runTask { Actions.react(m, emoji) } },
                             onDoubleTap = { runTask { Actions.quickReact(m) } },
-                            onAutoDownload = { scope.launch(Dispatchers.IO) { runCatching { Actions.downloadMedia(m) } } },
+                            onAutoDownload = { AutoDownload.request(m) },
                             onSaveSticker = {
                                 scope.launch(Dispatchers.IO) {
                                     val r = runCatching { StickerLibrary.addFromMessage(m) }.getOrNull()

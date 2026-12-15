@@ -116,6 +116,21 @@ object Prefs {
         get() = p.getFloat("audio_speed", 1f)
         set(v) = p.edit().putFloat("audio_speed", v).apply()
 
+    /** Descarga automática de fotos (y notas de voz) de los chats individuales: "always" (Wi-Fi y datos), "wifi" u "off". */
+    var autoDownloadMode: String
+        get() = p.getString("auto_download_mode", null) ?: "always"
+        set(v) = p.edit().putString("auto_download_mode", v).apply()
+
+    /** Bajar solas también las notas de voz (con la misma conexión que las fotos). */
+    var autoDownloadAudio: Boolean
+        get() = p.getBoolean("auto_download_audio", true)
+        set(v) = p.edit().putBoolean("auto_download_audio", v).apply()
+
+    /** Bajar solos los videos cortos (hasta 15 MB), siempre solo con Wi-Fi. */
+    var autoDownloadVideo: Boolean
+        get() = p.getBoolean("auto_download_video", true)
+        set(v) = p.edit().putBoolean("auto_download_video", v).apply()
+
     /** Tarjeta con título, descripción e imagen de los links. */
     var linkPreviews: Boolean
         get() = p.getBoolean("link_previews", true)

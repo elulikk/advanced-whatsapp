@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.advancedwhatsapp.app.Prefs
+import com.advancedwhatsapp.app.data.AutoDownload
 import com.advancedwhatsapp.app.data.MediaCleanup
 import com.advancedwhatsapp.app.data.Thumbs
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,9 @@ fun QolSettingsSection() {
     var doubleTap by remember { mutableStateOf(Prefs.doubleTapReact) }
     var quickEmoji by remember { mutableStateOf(Prefs.quickReaction) }
     var seconds by remember { mutableStateOf(Prefs.timeSeconds) }
+    var dlMode by remember { mutableStateOf(Prefs.autoDownloadMode) }
+    var dlAudio by remember { mutableStateOf(Prefs.autoDownloadAudio) }
+    var dlVideo by remember { mutableStateOf(Prefs.autoDownloadVideo) }
     var usage by remember { mutableStateOf<MediaCleanup.Usage?>(null) }
     var days by remember { mutableStateOf(if (Prefs.mediaAutoDays > 0) Prefs.mediaAutoDays.toString() else "") }
     var gb by remember { mutableStateOf(if (Prefs.mediaAutoGb > 0f) Prefs.mediaAutoGb.toString() else "") }
@@ -77,6 +81,17 @@ fun QolSettingsSection() {
     OutlinedButton(onClick = { showStats = true }, modifier = Modifier.fillMaxWidth()) { Text("Ver estadísticas de mis chats") }
     Text(
         "Widget: mantené apretado un lugar libre de la pantalla de inicio, elegí «Widgets» y agregá «Sin leer» para ver los chats pendientes.",
+        color = C.text2, fontSize = 13.sp,
+    )
+
+    Text("Descarga automática", color = C.ember, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+    Selector("Bajar solas las fotos", dlMode, AutoDownload.MODES, { dlMode = it; Prefs.autoDownloadMode = it }, display = AutoDownload::modeLabel)
+    if (dlMode != AutoDownload.MODE_OFF) {
+        SwitchRow("También las notas de voz (con la misma conexión que las fotos)", dlAudio) { dlAudio = it; Prefs.autoDownloadAudio = it }
+        SwitchRow("También los videos cortos (hasta 15 MB, solo con Wi-Fi)", dlVideo) { dlVideo = it; Prefs.autoDownloadVideo = it }
+    }
+    Text(
+        "Vale para los chats individuales; en los grupos se bajan al tocarlas. Los stickers se bajan siempre.",
         color = C.text2, fontSize = 13.sp,
     )
 

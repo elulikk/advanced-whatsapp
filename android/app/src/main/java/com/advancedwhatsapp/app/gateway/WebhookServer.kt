@@ -6,6 +6,7 @@ import com.advancedwhatsapp.app.AppState
 import com.advancedwhatsapp.app.Prefs
 import com.advancedwhatsapp.app.ai.AutoTranscriber
 import com.advancedwhatsapp.app.ai.ImageReader
+import com.advancedwhatsapp.app.data.AutoDownload
 import com.advancedwhatsapp.app.data.Db
 import com.advancedwhatsapp.app.data.Extras
 import com.advancedwhatsapp.app.data.LinkPreviews
@@ -220,6 +221,10 @@ class WebhookServer {
         // Un audio nuevo se avisa cuando ya está transcripto (o a los 15 s): la notificación, y el reloj, muestran el texto
         if (notify && isAudio) Notifier.waitTranscript(chat, id)
         val queued = saved && isNew && isAudio && AutoTranscriber.enqueue(id)
+        // Descarga automática (fotos, notas de voz, videos cortos): un audio que ya se transcribe se baja igual allá
+        if (saved && isNew && !queued && d.str("media_raw") != null && d.optString("upsert_type") == "notify") {
+            pool.execute { AutoDownload.onIncoming(id) }
+        }
         if (notify && (!isAudio || !queued)) {
             if (isAudio) Notifier.transcriptReady(id) else Notifier.message(chat)
         }

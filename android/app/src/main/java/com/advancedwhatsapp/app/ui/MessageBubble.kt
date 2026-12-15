@@ -96,7 +96,7 @@ import java.io.File
 private val QUICK_REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 private val URL = Regex("https?://\\S+")
 
-private fun linkify(text: String): AnnotatedString = buildAnnotatedString {
+internal fun linkify(text: String): AnnotatedString = buildAnnotatedString {
     var last = 0
     for (m in URL.findAll(text)) {
         append(text.substring(last, m.range.first))
@@ -126,6 +126,12 @@ fun MessageBubble(
     val stickerFile = if (m.mediaType == "sticker") m.mediaPath?.let { File(it) }?.takeIf { it.exists() } else null
     // Un sticker va suelto, sin burbuja, como en WhatsApp (con una cita sí lleva fondo)
     val bare = stickerFile != null && m.quotedText.isNullOrBlank()
+    // Descarga automática (fotos, notas de voz, videos cortos): AutoDownload decide según los ajustes y la red
+    if (m.mediaType == "image" || m.mediaType == "audio" || m.mediaType == "video") {
+        LaunchedEffect(m.id, m.mediaPath) {
+            if (m.mediaRaw != null && m.mediaPath?.let { File(it).exists() } != true) onAutoDownload()
+        }
+    }
 
     // Botón rápido de reenviar al costado, como WhatsApp: en multimedia y links (en textos, si se activó en Ajustes)
     val quickForward = onForward != null && !revoked &&
@@ -305,7 +311,7 @@ private fun contactText(m: Message): String {
 }
 
 @Composable
-private fun StatusTicks(status: String) {
+internal fun StatusTicks(status: String) {
     when (status) {
         "read" -> Icon(Icons.Default.DoneAll, "Leído", tint = C.link, modifier = Modifier.size(15.dp))
         "delivered" -> Icon(Icons.Default.DoneAll, "Entregado", tint = C.text2, modifier = Modifier.size(15.dp))
