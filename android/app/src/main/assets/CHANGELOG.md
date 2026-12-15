@@ -2,7 +2,7 @@
 
 Tiniebla Studio — San Martín de los Andes, Argentina
 
-## 0.6.16
+## 0.6.17
 
 - «Acerca de» con la versión, las novedades y el registro de la app (desde Ajustes).
 - Visor del registro: por día, solo errores o el del gateway, con búsqueda, copiar y compartir.

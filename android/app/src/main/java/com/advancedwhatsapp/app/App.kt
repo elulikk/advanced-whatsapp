@@ -26,7 +26,7 @@ class App : Application() {
 
     /** Registro por día (data/AwLog.kt) y anotado de los errores que tumban la app, en los dos procesos. */
     private fun startLog() {
-        val logs = File(dataDir, "logs")
+        val logs = File(App.dataDir, "logs")   // sin «App.», acá «dataDir» es la carpeta raíz de Android
         AwLog.init(logs)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
