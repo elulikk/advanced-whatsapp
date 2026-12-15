@@ -2,6 +2,13 @@
 
 Tiniebla Studio — San Martín de los Andes, Argentina
 
+## 0.6.18
+
+- Más rápida y con menos gasto de batería: el chat abierto ya no se recarga entero por cada tilde y la lista de chats
+  carga una sola vez y solo cuando cambia algo que se ve en ella.
+- Las burbujas que no cambiaron no se vuelven a dibujar.
+- La base tiene índices nuevos para los mensajes sin leer y los audios y fotos pendientes, y escribe con menos esfuerzo.
+
 ## 0.6.17
 
 - «Acerca de» con la versión, las novedades y el registro de la app (desde Ajustes).

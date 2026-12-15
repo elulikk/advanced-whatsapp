@@ -1,6 +1,7 @@
 package com.advancedwhatsapp.app.ai
 
 import com.advancedwhatsapp.app.Prefs
+import com.advancedwhatsapp.app.data.Chat
 import com.advancedwhatsapp.app.data.Db
 import com.advancedwhatsapp.app.data.Message
 import java.text.Normalizer
@@ -104,16 +105,25 @@ object SmartFeatures {
         return tail.any { looksLikeRequest(text(it)) }
     }
 
-    /** Chats individuales (de los recibidos) con algo sin responder, de los últimos [maxAgeDays] días. */
-    fun needsReplyJids(jids: List<String>, maxAgeDays: Int = 14): Set<String> {
-        val since = System.currentTimeMillis() / 1000 - maxAgeDays * 86400L
-        return jids.filter { !it.endsWith("@g.us") && !com.advancedwhatsapp.app.data.ChatLock.isLocked(it) }.filter { jid ->
-            val msgs = Db.lastMessages(jid, 6)
-            msgs.isNotEmpty() && normTs(msgs.last().timestamp) >= since && needsReply(msgs)
-        }.toSet()
-    }
-
     private fun normTs(ts: Long) = if (ts > 1_000_000_000_000L) ts / 1000 else ts
+
+    private val replyCache = ReplyCache()
+
+    /**
+     * Chats individuales con algo sin responder en los últimos [maxAgeDays] días. Solo vuelve a leer los mensajes
+     * de los que cambiaron desde la última vez (la lista pregunta por 60 en cada recarga).
+     */
+    fun needsReplyAmong(chats: List<Chat>, maxAgeDays: Int = 14): Set<String> {
+        val since = System.currentTimeMillis() / 1000 - maxAgeDays * 86400L
+        return chats.filter { !it.isGroup && !com.advancedwhatsapp.app.data.ChatLock.isLocked(it.jid) }.filter { chat ->
+            val stamp = "${Db.messagesVersion(chat.jid)}|${chat.lastTime}|${chat.lastText}"
+            val (ts, pending) = replyCache.get(chat.jid, stamp) {
+                val msgs = Db.lastMessages(chat.jid, 6)
+                if (msgs.isEmpty()) 0L to false else normTs(msgs.last().timestamp) to needsReply(msgs)
+            }
+            pending && ts >= since
+        }.map { it.jid }.toSet()
+    }
 
     // ─── Fechas y horas en español ───────────────────────────────────────────
 

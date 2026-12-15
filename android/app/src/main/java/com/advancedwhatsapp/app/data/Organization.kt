@@ -134,11 +134,21 @@ object Organization {
     /** Condición SQL de la carpeta (si ya no existe, no muestra nada). */
     fun folderWhere(id: Long): String = folder(id)?.let { rulesWhere(it.rules) } ?: "1 = 0"
 
-    /** Cuántos chats con mensajes sin leer hay en la carpeta (el numerito de su pestaña). */
-    fun folderUnread(f: SmartFolder): Int = db.rawQuery(
-        "SELECT COUNT(*) FROM chats WHERE (jid LIKE '%@s.whatsapp.net' OR jid LIKE '%@lid' OR jid LIKE '%@g.us') " +
-            "AND COALESCE(is_archived, 0) = 0 AND unread_count != 0 AND ${rulesWhere(f.rules)}${hiddenClause()}", null,
-    ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+    /** El numerito de todas las carpetas en una sola pasada por `chats` (antes era una consulta por carpeta). */
+    fun folderUnreadCounts(folders: List<SmartFolder>): Map<Long, Int> {
+        if (folders.isEmpty()) return emptyMap()
+        return db.rawQuery(folderCountsSql(folders.map { it.rules }, hiddenClause()), null).use { c ->
+            val found = c.moveToFirst()
+            folders.mapIndexed { i, f -> f.id to if (found) c.getInt(i) else 0 }.toMap()
+        }
+    }
+
+    /** Una columna por carpeta, en el mismo orden que [rules]. */
+    fun folderCountsSql(rules: List<FolderRules>, hidden: String, now: Long = nowSec()): String {
+        val columns = rules.joinToString(", ") { "COALESCE(SUM(CASE WHEN ${rulesWhere(it, now)} THEN 1 ELSE 0 END), 0)" }
+        return "SELECT $columns FROM chats WHERE ($INDIVIDUAL OR $GROUP) " +
+            "AND COALESCE(is_archived, 0) = 0 AND unread_count != 0$hidden"
+    }
 
     fun createFolder(name: String, rules: FolderRules): Long {
         val order = db.rawQuery("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM smart_folders", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }

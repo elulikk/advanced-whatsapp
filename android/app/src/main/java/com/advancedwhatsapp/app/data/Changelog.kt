@@ -22,7 +22,16 @@ object Changelog {
                 close()
                 version = m.groupValues[1]
             } else if (version.isNotEmpty()) {
-                body.appendLine(line.trimEnd())
+                val clean = line.trimEnd()
+                // Una viñeta escrita en varios renglones se vuelve a unir: en el celu corta la pantalla, no el archivo
+                val continued = clean.startsWith("  ") && !clean.trimStart().startsWith("- ") &&
+                    body.isNotBlank() && !body.endsWith("\n\n")
+                if (continued) {
+                    body.setLength(body.length - 1)
+                    body.append(' ').appendLine(clean.trimStart())
+                } else {
+                    body.appendLine(clean)
+                }
             }
         }
         close()

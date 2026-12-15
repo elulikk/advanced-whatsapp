@@ -95,6 +95,8 @@ import com.advancedwhatsapp.app.data.Statuses
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -127,16 +129,16 @@ fun ChatListScreen(
             val filter = filterFor(selected)
             val loadedChats = if (selected == KEY_PENDING) {
                 val base = Db.getChats(search, null, 250)
-                val pend = SmartFeatures.needsReplyJids(base.map { it.jid })
+                val pend = SmartFeatures.needsReplyAmong(base)
                 base.filter { it.jid in pend }
             } else {
                 Db.getChats(search, filter)
             }
-            val flagged = SmartFeatures.needsReplyJids(loadedChats.take(60).map { it.jid })
+            val flagged = SmartFeatures.needsReplyAmong(loadedChats.take(60))
             val loadedTabs = Db.getTabs()
             val groups = Db.unreadGroups()
             val loadedFolders = Organization.folders()
-            val counts = loadedFolders.associate { it.id to Organization.folderUnread(it) }
+            val counts = Organization.folderUnreadCounts(loadedFolders)
             val archived = Organization.archivedCount()
             withContext(Dispatchers.Main) {
                 chats = loadedChats
@@ -152,8 +154,6 @@ fun ChatListScreen(
             }
         }
     }
-    // Ocultar o mostrar chats ocultos también recarga la lista
-    LaunchedEffect(search, selected, ChatLock.revealed, ChatLock.hidden) { reload() }
     // Código secreto en el buscador: muestra (o vuelve a ocultar) los chats ocultos
     LaunchedEffect(search) {
         if (search.trim().length >= ChatLock.MIN_SECRET_LEN && ChatLock.hasSecretCode()) {
@@ -174,12 +174,13 @@ fun ChatListScreen(
             }
         }
     }
-    LaunchedEffect(owner, search, selected) {
+    // Una sola carga al abrir, al cambiar de pestaña o búsqueda y al ocultar o mostrar chats
+    LaunchedEffect(owner, search, selected, ChatLock.revealed, ChatLock.hidden) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            reload()
-            Db.changes.collectLatest {
-                delay(250)   // el historial llega en tandas: una sola recarga
+            // El primer aviso recarga enseguida; el historial llega en tandas, así que las siguientes se juntan
+            Db.listChanges.onSubscription { emit(Unit) }.conflate().collect {
                 reload()
+                delay(250)
             }
         }
     }

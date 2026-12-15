@@ -141,13 +141,18 @@ import com.advancedwhatsapp.app.data.Scheduled
 import com.advancedwhatsapp.app.notify.Notifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val PAGE = 60
+private const val RELOAD_GAP_MS = 120L      // una ráfaga de tildes o mensajes se junta en pocas recargas
+private const val MARK_READ_GAP_MS = 2000L  // los tildes azules salen como mucho cada 2 s
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -313,17 +318,25 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
             VoicePlayer.release()
         }
     }
-    LaunchedEffect(jid, limit) { reload() }
     LaunchedEffect(jid) {
         withContext(Dispatchers.IO) { Actions.chatPresence(jid, subscribe = true) }
     }
+    // Carga al abrir, al pedir mensajes más viejos (limit) y ante cada cambio de este chat
+    LaunchedEffect(jid, owner, limit) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            Db.changes.onSubscription { emit(jid) }.filter { it.isEmpty() || it == jid }.conflate().collect {
+                reload()
+                delay(RELOAD_GAP_MS)
+            }
+        }
+    }
     LaunchedEffect(jid, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            withContext(Dispatchers.IO) { Actions.markRead(jid) }
-            reload()
-            Db.changes.filter { it.isEmpty() || it == jid }.collect {
-                withContext(Dispatchers.IO) { Actions.markRead(jid) }
-                reload()
+            Db.changes.onSubscription { emit(jid) }.filter { it.isEmpty() || it == jid }.conflate().collect {
+                val marked = withContext(Dispatchers.IO) {
+                    Db.hasUnreadIncoming(jid).also { if (it) Actions.markRead(jid) }
+                }
+                if (marked) delay(MARK_READ_GAP_MS)
             }
         }
     }

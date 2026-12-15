@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.compose.runtime.Immutable
 import com.advancedwhatsapp.app.App
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -12,7 +13,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
+@Immutable
 data class Chat(
     val jid: String,
     val name: String,
@@ -34,6 +38,8 @@ data class Chat(
     val isGroup: Boolean get() = jid.endsWith("@g.us")
 }
 
+// @Immutable: Compose compara por contenido y no vuelve a dibujar las burbujas que no cambiaron al recargar el chat
+@Immutable
 data class Message(
     val id: String,
     val chatJid: String,
@@ -97,6 +103,19 @@ object Db {
     /** Avisa a las pantallas que algo cambió (jid del chat, o "" si cambió más de uno). */
     val changes = MutableSharedFlow<String>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
+    /** Como [changes], pero solo lo que puede cambiar la lista de chats: un tilde o una reacción no la recargan. */
+    val listChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    // Cuántas veces cambiaron los mensajes de cada chat: invalida lo calculado sobre ellos («Sin responder»)
+    private val messageVersions = ConcurrentHashMap<String, Int>()
+    private val generation = AtomicInteger()
+
+    fun messagesVersion(jid: String): String = "${generation.get()}.${messageVersions[jid] ?: 0}"
+
+    private fun messagesChanged(jid: String) {
+        messageVersions.merge(jid, 1, Int::plus)
+    }
+
     private val rank = mapOf("sent" to 1, "delivered" to 2, "read" to 3)
     private val earlyStatus: MutableMap<String, String> = Collections.synchronizedMap(
         object : LinkedHashMap<String, String>() {
@@ -113,9 +132,11 @@ object Db {
 
     fun init(c: Context) {
         val name = c.getDatabasePath(DbFiles.NAME).parentFile?.let { DbFiles.migrate(it) } ?: DbFiles.NAME
-        helper = object : SQLiteOpenHelper(c, name, null, 4) {
+        helper = object : SQLiteOpenHelper(c, name, null, 5) {
             override fun onConfigure(d: SQLiteDatabase) {
                 d.enableWriteAheadLogging()
+                // Con WAL alcanza para no corromper nada y ahorra un fsync por cada mensaje que entra
+                d.execSQL("PRAGMA synchronous=NORMAL")
             }
 
             override fun onCreate(d: SQLiteDatabase) {
@@ -149,6 +170,7 @@ object Db {
                 d.execSQL("CREATE INDEX idx_contacts_name ON contacts(name)")
                 createTabs(d)
                 createOrganization(d)
+                createIndexes(d)
             }
 
             override fun onUpgrade(d: SQLiteDatabase, o: Int, n: Int) {
@@ -165,6 +187,13 @@ object Db {
                     runCatching { d.execSQL("ALTER TABLE chats ADD COLUMN is_archived INTEGER DEFAULT 0") }
                     createOrganization(d)
                 }
+                if (o < 5) createIndexes(d)
+            }
+
+            /** Sin leer (contadores, marcar leído) y pendientes de transcribir o de leer (audios y fotos). */
+            private fun createIndexes(d: SQLiteDatabase) {
+                d.execSQL("CREATE INDEX IF NOT EXISTS idx_messages_unread ON messages(chat_jid, from_me, status)")
+                d.execSQL("CREATE INDEX IF NOT EXISTS idx_messages_media ON messages(media_type, timestamp)")
             }
 
             /** Carpetas inteligentes, lectura invisible por chat e índice de archivados (idempotente). */
@@ -199,8 +228,9 @@ object Db {
         d.execSQL("CREATE INDEX IF NOT EXISTS idx_message_edits_msg ON message_edits(message_id)")
     }
 
-    private fun notifyChange(jid: String = "") {
+    private fun notifyChange(jid: String = "", list: Boolean = true) {
         changes.tryEmit(jid)
+        if (list) listChanges.tryEmit(Unit)
     }
 
     private fun now() = System.currentTimeMillis() / 1000
@@ -495,6 +525,7 @@ object Db {
             refreshPreviews(db, jids)
             recomputeUnread(jids)
         }
+        generation.incrementAndGet()
         notifyChange()
     }
 
@@ -585,6 +616,7 @@ object Db {
         } finally {
             d.endTransaction()
         }
+        messagesChanged(chat)
         notifyChange(chat)
         return true
     }
@@ -631,6 +663,7 @@ object Db {
         } finally {
             d.endTransaction()
         }
+        generation.incrementAndGet()
         notifyChange()
     }
 
@@ -769,6 +802,7 @@ object Db {
         val chat = getMessage(id)?.chatJid ?: return
         revokeIn(db, id)
         refreshPreviews(db, listOf(chat))
+        messagesChanged(chat)
         notifyChange(chat)
     }
 
@@ -779,6 +813,7 @@ object Db {
             put("text", text.trim()); put("edited", 1); putNull("summary")
         }, "id = ?", arrayOf(id))
         refreshPreviews(db, listOf(chat))
+        messagesChanged(chat)
         notifyChange(chat)
     }
 
@@ -786,7 +821,7 @@ object Db {
 
     fun setStarred(id: String, on: Boolean) {
         db.update("messages", ContentValues().apply { put("starred_at", if (on) System.currentTimeMillis() else 0L) }, "id = ?", arrayOf(id))
-        notifyChange(getMessage(id)?.chatJid ?: "")
+        notifyChange(getMessage(id)?.chatJid ?: "", list = false)
     }
 
     /** Fija o desfija; en cada chat quedan como mucho 3 fijados (se suelta el más viejo). */
@@ -800,7 +835,7 @@ object Db {
                 arrayOf<Any?>(chat, chat),
             )
         }
-        notifyChange(chat)
+        notifyChange(chat, list = false)
     }
 
     /** Destacados de todos los chats, el último destacado primero; [search] filtra por texto, transcripción o chat. */
@@ -832,7 +867,7 @@ object Db {
 
     fun setPoll(id: String, json: String) {
         db.update("messages", ContentValues().apply { put("poll_json", json) }, "id = ?", arrayOf(id))
-        notifyChange(getMessage(id)?.chatJid ?: "")
+        notifyChange(getMessage(id)?.chatJid ?: "", list = false)
     }
 
     fun updateMessageStatus(id: String, status: String) {
@@ -845,7 +880,7 @@ object Db {
         }
         if (!m.fromMe || (rank[status] ?: 0) <= (rank[m.status] ?: 0)) return
         db.update("messages", ContentValues().apply { put("status", status) }, "id = ?", arrayOf(id))
-        notifyChange(m.chatJid)
+        notifyChange(m.chatJid, list = false)
     }
 
     /** Mi reacción a un mensaje ("" si no reaccioné). */
@@ -863,7 +898,7 @@ object Db {
                 put("timestamp", if (ts > 0) ts else now())
             }, SQLiteDatabase.CONFLICT_REPLACE)
         }
-        notifyChange(chat ?: "")
+        notifyChange(chat ?: "", list = false)
     }
 
     /** Audios desde [since] (epoch seg.) sin transcripción y con archivo o clave para bajarlo; los más nuevos primero. */
@@ -884,16 +919,22 @@ object Db {
         updateMessage(id) { put("image_desc", desc.trim()); put("image_ocr", ocr.trim()) }
 
     fun setMediaPath(id: String, path: String) = updateMessage(id) { put("media_path", path) }
-    fun setTranscript(id: String, t: String) = updateMessage(id) { put("transcript", t); putNull("summary") }
+    fun setTranscript(id: String, t: String) = updateMessage(id, affectsList = true) { put("transcript", t); putNull("summary") }
     fun setSummary(id: String, s: String?) = updateMessage(id) { if (s == null) putNull("summary") else put("summary", s) }
 
-    private fun updateMessage(id: String, f: ContentValues.() -> Unit) {
+    private fun updateMessage(id: String, affectsList: Boolean = false, f: ContentValues.() -> Unit) {
         val chat = getMessage(id)?.chatJid ?: return
         db.update("messages", ContentValues().apply(f), "id = ?", arrayOf(id))
-        notifyChange(chat)
+        if (affectsList) messagesChanged(chat)   // la transcripción cuenta para «Sin responder»
+        notifyChange(chat, list = affectsList)
     }
 
     // ─── Leídos ──────────────────────────────────────────────────────────────
+
+    /** ¿Hay algo para marcar como leído? Consulta barata: se pregunta antes de [markChatRead] con el chat abierto. */
+    fun hasUnreadIncoming(jid: String): Boolean =
+        exists(db, "SELECT 1 FROM messages WHERE chat_jid = ? AND from_me = 0 AND status != 'read' LIMIT 1", jid) ||
+            exists(db, "SELECT 1 FROM chats WHERE jid = ? AND (unread_count != 0 OR manual_unread != 0)", jid)
 
     /** Marca el chat como leído; devuelve los ids para avisarle a WhatsApp. */
     fun markChatRead(jid: String): List<String> {
@@ -904,7 +945,8 @@ object Db {
         ).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
         val hadUnread = (getChat(jid)?.unread ?: 0) != 0
         d.update("chats", ContentValues().apply { put("unread_count", 0); put("manual_unread", 0) }, "jid = ?", arrayOf(jid))
-        d.execSQL("UPDATE messages SET status = 'read' WHERE chat_jid = ? AND from_me = 0", arrayOf(jid))
+        // Solo los que faltaban: sin el filtro se reescribían todos los recibidos del chat en cada apertura
+        d.execSQL("UPDATE messages SET status = 'read' WHERE chat_jid = ? AND from_me = 0 AND status != 'read'", arrayOf(jid))
         if (ids.isNotEmpty() || hadUnread) notifyChange(jid)
         return ids
     }
@@ -1036,7 +1078,10 @@ object Db {
             refreshPreviews(d, listOf(target))
             merged = true
         }
-        if (merged) notifyChange()
+        if (merged) {
+            generation.incrementAndGet()
+            notifyChange()
+        }
     }
 
     /** Teléfono de un chat en dígitos, si se conoce. */
