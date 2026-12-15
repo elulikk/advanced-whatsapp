@@ -191,6 +191,7 @@ class GatewayService : Service() {
             logged("GatewayService") { com.advancedwhatsapp.app.data.Sync.tick() }
             logged("GatewayService") { com.advancedwhatsapp.app.data.Backup.autoTick() }
             logged("GatewayService") { Notifier.refreshShareTargets() }
+            logged("GatewayService") { com.advancedwhatsapp.app.data.GroupAvatars.tick(this@GatewayService) }
             delay(60_000)
         }
     }

@@ -2692,6 +2692,25 @@ app.post('/contact/update', (req, res) => {
     }
 });
 
+// La app pide las fotos de los grupos que no tiene (aditivo: la PC no la usa). Tope por pedido para no gastar datos.
+app.post('/group-avatars', (req, res) => {
+    try {
+        const jids = Array.isArray(req.body && req.body.jids) ? req.body.jids : [];
+        const limit = Math.max(1, Math.min(Number(req.body && req.body.limit) || 10, 30));
+        let queued = 0;
+        for (const jid of jids) {
+            if (queued >= limit) break;
+            if (typeof jid !== 'string' || !jid.endsWith('@g.us')) continue;
+            if (downloadedAvatars.has(jid) || avatarQueuedSet.has(jid)) continue;
+            queueAvatarDownload(jid);
+            queued++;
+        }
+        res.json({ success: true, queued });
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 app.post('/fetch-avatar', async (req, res) => {
     const { jid } = req.body;
     if (!jid) return res.status(400).json({ error: 'Falta jid' });

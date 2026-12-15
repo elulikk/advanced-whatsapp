@@ -87,6 +87,7 @@ sealed interface ChatFilter {
     data class Tab(val id: Long) : ChatFilter
     data object Archived : ChatFilter
     data class Folder(val id: Long) : ChatFilter
+    data class WithTag(val id: Long) : ChatFilter
 }
 
 /** Base local: misma estructura y mismas reglas que app/db.py en la PC. */
@@ -132,7 +133,7 @@ object Db {
 
     fun init(c: Context) {
         val name = c.getDatabasePath(DbFiles.NAME).parentFile?.let { DbFiles.migrate(it) } ?: DbFiles.NAME
-        helper = object : SQLiteOpenHelper(c, name, null, 5) {
+        helper = object : SQLiteOpenHelper(c, name, null, 6) {
             override fun onConfigure(d: SQLiteDatabase) {
                 d.enableWriteAheadLogging()
                 // Con WAL alcanza para no corromper nada y ahorra un fsync por cada mensaje que entra
@@ -171,6 +172,7 @@ object Db {
                 createTabs(d)
                 createOrganization(d)
                 createIndexes(d)
+                Tags.create(d)
             }
 
             override fun onUpgrade(d: SQLiteDatabase, o: Int, n: Int) {
@@ -188,6 +190,7 @@ object Db {
                     createOrganization(d)
                 }
                 if (o < 5) createIndexes(d)
+                if (o < 6) Tags.create(d)
             }
 
             /** Sin leer (contadores, marcar leído) y pendientes de transcribir o de leer (audios y fotos). */
@@ -274,6 +277,7 @@ object Db {
         ChatFilter.Groups -> "$GROUP AND tab_id = 0"
         is ChatFilter.Tab -> "$VISIBLE AND tab_id = ${filter.id}"
         ChatFilter.Archived -> "$VISIBLE AND is_archived = 1"
+        is ChatFilter.WithTag -> "$VISIBLE AND jid IN (SELECT chat_jid FROM chat_tags WHERE tag_id = ${filter.id})"
         is ChatFilter.Folder -> VISIBLE   // las reglas de la carpeta se suman en getChats (leen la base)
     }
 
@@ -1108,6 +1112,9 @@ object Db {
                    WHERE jid = ?""",
                 arrayOf(lid, lid, lid, lid, target),
             )
+            // Los tags del chat @lid pasan al chat de teléfono
+            d.execSQL("UPDATE OR IGNORE chat_tags SET chat_jid = ? WHERE chat_jid = ?", arrayOf(target, lid))
+            d.execSQL("DELETE FROM chat_tags WHERE chat_jid = ?", arrayOf(lid))
             d.delete("chats", "jid = ?", arrayOf(lid))
             refreshPreviews(d, listOf(target))
             merged = true

@@ -1,6 +1,8 @@
 package com.advancedwhatsapp.app.ui
 
 import com.advancedwhatsapp.app.data.logged
+import com.advancedwhatsapp.app.data.Tag
+import com.advancedwhatsapp.app.data.Tags
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
@@ -135,6 +137,8 @@ fun ChatListScreen(
     var pendingJids by remember { mutableStateOf(emptySet<String>()) }   // chats con una pregunta mía sin contestar
     var folders by remember { mutableStateOf(emptyList<SmartFolder>()) }
     var folderUnread by remember { mutableStateOf(emptyMap<Long, Int>()) }
+    var chatTags by remember { mutableStateOf(emptyMap<String, List<Tag>>()) }
+    var usedTags by remember { mutableStateOf(emptyList<Tag>()) }
     var archivedCount by remember { mutableIntStateOf(0) }
     var managingFolders by remember { mutableStateOf(false) }
     val owner = LocalLifecycleOwner.current
@@ -157,8 +161,12 @@ fun ChatListScreen(
             val loadedFolders = Organization.folders()
             val counts = Organization.folderUnreadCounts(loadedFolders)
             val archived = Organization.archivedCount()
+            val loadedChatTags = Tags.forChats(loadedChats.map { it.jid })
+            val loadedUsedTags = Tags.inUse()
             withContext(Dispatchers.Main) {
                 chats = loadedChats
+                chatTags = loadedChatTags
+                usedTags = loadedUsedTags
                 pendingJids = flagged
                 tabs = loadedTabs
                 unreadGroups = groups
@@ -168,6 +176,7 @@ fun ChatListScreen(
                 // La pestaña o carpeta abierta se borró
                 if (filter is ChatFilter.Tab && loadedTabs.none { it.id == filter.id }) selected = KEY_ALL
                 if (filter is ChatFilter.Folder && loadedFolders.none { it.id == filter.id }) selected = KEY_ALL
+                if (filter is ChatFilter.WithTag && loadedUsedTags.none { it.id == filter.id }) selected = KEY_ALL
             }
         }
     }
@@ -186,7 +195,10 @@ fun ChatListScreen(
     LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                withContext(Dispatchers.IO) { Organization.autoArchive() }
+                withContext(Dispatchers.IO) {
+                    Organization.autoArchive()
+                    Tags.purgeExpired()
+                }
                 delay(30 * 60 * 1000L)
             }
         }
@@ -273,6 +285,12 @@ fun ChatListScreen(
                     items(folders, key = { folderKey(it.id) }) { f ->
                         TabChip(f.name, folderUnread[f.id] ?: 0, selected == folderKey(f.id)) { selected = folderKey(f.id) }
                     }
+                    items(usedTags, key = { tagKey(it.id) }) { t ->
+                        FilterChip(
+                            selected = selected == tagKey(t.id), onClick = { selected = tagKey(t.id) },
+                            label = { Text(t.name, maxLines = 1) }, leadingIcon = { TagShape(t, 16.dp) },
+                        )
+                    }
                     if (archivedCount > 0 || selected == KEY_ARCHIVED) {
                         item(KEY_ARCHIVED) { TabChip("Archivados", archivedCount, selected == KEY_ARCHIVED) { selected = KEY_ARCHIVED } }
                     }
@@ -307,7 +325,7 @@ fun ChatListScreen(
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
                     items(chats, key = { it.jid }) { chat ->
-                        ChatRow(chat, tabs, needsReply = chat.jid in pendingJids, onClick = { onOpen(chat.jid) }, onMarkRead = {
+                        ChatRow(chat, tabs, tags = chatTags[chat.jid].orEmpty(), needsReply = chat.jid in pendingJids, onClick = { onOpen(chat.jid) }, onMarkRead = {
                             scope.launch(Dispatchers.IO) { Actions.markRead(chat.jid) }
                         }, onMove = { tabId ->
                             scope.launch(Dispatchers.IO) { Db.moveChatToTab(chat.jid, tabId) }
@@ -362,6 +380,7 @@ private const val KEY_PENDING = "sin_responder"
 private const val KEY_ARCHIVED = "archivados"
 private fun tabKey(id: Long) = "pestana:$id"
 private fun folderKey(id: Long) = "carpeta:$id"
+private fun tagKey(id: Long) = "etiqueta:$id"
 
 private fun filterFor(key: String): ChatFilter = when {
     key == KEY_UNREAD -> ChatFilter.Unread
@@ -369,6 +388,7 @@ private fun filterFor(key: String): ChatFilter = when {
     key == KEY_ARCHIVED -> ChatFilter.Archived
     key == KEY_ALL -> ChatFilter.Inbox
     key.startsWith("carpeta:") -> key.substringAfter(':').toLongOrNull()?.let { ChatFilter.Folder(it) } ?: ChatFilter.Inbox
+    key.startsWith("etiqueta:") -> key.substringAfter(':').toLongOrNull()?.let { ChatFilter.WithTag(it) } ?: ChatFilter.Inbox
     else -> key.substringAfter(':').toLongOrNull()?.let { ChatFilter.Tab(it) } ?: ChatFilter.Inbox
 }
 
@@ -489,12 +509,14 @@ private fun BatteryBanner() {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(chat: Chat, tabs: List<ChatTab>, onClick: () -> Unit, onMarkRead: () -> Unit, onMove: (Long) -> Unit, needsReply: Boolean = false) {
+private fun ChatRow(chat: Chat, tabs: List<ChatTab>, tags: List<Tag>, onClick: () -> Unit, onMarkRead: () -> Unit, onMove: (Long) -> Unit, needsReply: Boolean = false) {
     var menu by remember { mutableStateOf(false) }
     var lockDialog by remember { mutableStateOf("") }   // "", "new" (crear contraseña y bloquear), "ask" (pedirla para desbloquear)
     val locked = ChatLock.isLocked(chat.jid)
     var editing by remember { mutableStateOf(false) }
+    var tagging by remember { mutableStateOf(false) }
     if (editing) ContactEditDialog(chat.jid) { editing = false }
+    if (tagging) TagsDialog(chat.jid) { tagging = false }
     Box {
         Row(
             Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { menu = true })
@@ -512,7 +534,9 @@ private fun ChatRow(chat: Chat, tabs: List<ChatTab>, onClick: () -> Unit, onMark
             }
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(chat.name, color = C.text, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(chat.name, color = C.text, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (tags.isNotEmpty()) Box(Modifier.padding(start = 6.dp)) { TagRow(tags) }
+                    Box(Modifier.weight(1f))
                     Text(chatTime(chat.lastTime), color = if (chat.unread != 0) C.accent else C.text3, fontSize = 12.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -540,6 +564,10 @@ private fun ChatRow(chat: Chat, tabs: List<ChatTab>, onClick: () -> Unit, onMark
                     editing = true
                 })
             }
+            DropdownMenuItem(text = { Text(if (tags.isEmpty()) "Poner tags" else "Tags (${tags.size})") }, onClick = {
+                menu = false
+                tagging = true
+            })
             tabs.filter { it.id != chat.tabId }.forEach { t ->
                 DropdownMenuItem(text = { Text("Mover a ${t.name}") }, onClick = {
                     menu = false

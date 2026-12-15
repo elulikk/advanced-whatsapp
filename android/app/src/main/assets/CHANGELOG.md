@@ -2,6 +2,12 @@
 
 Tiniebla Studio — San Martín de los Andes, Argentina
 
+## 0.6.27
+
+- Tags de chats, los mismos que en la PC (Familia, Amigo, Trabajo, Urgente…): mantené apretado un chat › «Poner tags», o creá uno nuevo con forma y color.
+  Se ven al lado del nombre y cada tag en uso es un filtro más en la lista. Los que vencen (Urgente, Pendiente) se sacan solos.
+- Fotos de perfil de los grupos: se piden de a pocas por vez (menos con datos móviles) para no gastar de más.
+
 ## 0.6.26
 
 - Las notificaciones de fotos muestran la foto (si ya se bajó; si no, aparece apenas termina de bajar).
