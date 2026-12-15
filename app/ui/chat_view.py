@@ -409,6 +409,10 @@ class ChatViewPanel(QWidget):
         self._draft_timer.setInterval(1000)
         self._draft_timer.timeout.connect(self.flush_draft)
         self._messages_limit = 40
+        # Separador «N mensajes no leídos» (como WhatsApp): ids de lo que estaba sin leer al abrir el chat
+        self._unread_ids: set = set()
+        self._unread_count = 0
+        self._scroll_to_unread = False   # al primer repintado del chat, ir al separador en vez del final
         self.gateway = GatewayManager.get_instance()
 
         # Menú de mensaje: responder / seleccionar / fijados
@@ -1159,13 +1163,45 @@ class ChatViewPanel(QWidget):
             self.info_panel.show_chat(chat_data, name)
 
         from app.db import get_chat as _get_chat
-        self.ai_extras.on_chat_opened(chat_data, int((_get_chat(jid) or {}).get("unread_count") or 0))   # antes de marcar leído
+        unread = int((_get_chat(jid) or {}).get("unread_count") or 0)
+        self.ai_extras.on_chat_opened(chat_data, unread)   # antes de marcar leído
         newly_read = mark_chat_as_read(jid)
         self.gateway.send_read_receipts(jid, [mid for mid, _ in newly_read])
         self._messages_limit = 40
+        self._set_unread_marker(prev_jid != jid, unread, [mid for mid, _ in newly_read])
         self._apply_chat_tags(refresh=False)
         self.refresh_messages(scroll_to_bottom=True)
         self.input_text.setFocus()
+
+    def _set_unread_marker(self, chat_changed: bool, unread: int, newly_read_ids: list):
+        """Recuerda qué mensajes estaban sin leer al abrir el chat, para el separador «N mensajes no leídos».
+        newly_read_ids viene del más nuevo al más viejo; el contador del chat manda (es lo que se veía en la lista)."""
+        if unread > 0 and newly_read_ids:
+            ids = newly_read_ids[:unread]
+            self._unread_ids = set(ids)
+            self._unread_count = len(ids)
+            self._scroll_to_unread = True
+            # Que el primero sin leer entre en lo que se carga (sin pasarse: hasta 200 mensajes)
+            self._messages_limit = max(self._messages_limit, min(len(ids) + 15, 200))
+        elif chat_changed:
+            self._clear_unread_marker()
+
+    def _clear_unread_marker(self):
+        self._unread_ids = set()
+        self._unread_count = 0
+        self._scroll_to_unread = False
+
+    def _unread_separator_html(self) -> str:
+        n = self._unread_count
+        label = "1 mensaje no leído" if n == 1 else f"{n} mensajes no leídos"
+        return f"""
+            <table width="100%" border="0" cellpadding="0" cellspacing="0" style="margin: 6px 0 8px 0;">
+              <tr><td align="center"><a name="unread"></a>
+                <table border="0" cellpadding="0" cellspacing="0" style="background-color: {C['surface']};">
+                  <tr><td style="padding: 3px 14px;"><span style="color: {C['accent_hi']}; font-size: 11px; font-weight: 600;">{label}</span></td></tr>
+                </table>
+              </td></tr>
+            </table>"""
 
     # ── Tags del chat: cabecera y efectos de la ventana ──
 
@@ -1793,6 +1829,7 @@ class ChatViewPanel(QWidget):
                             f'font-size: 11px;">Cargar mensajes anteriores</a>'))
 
         last_day = None
+        unread_placed = not self._unread_ids
         voice_images: dict = {}
         self._voice_msgs = {}
         is_group = bool(self.current_chat.get("is_group"))
@@ -1828,6 +1865,10 @@ class ChatViewPanel(QWidget):
             # Descartar mensajes fantasma vacíos generados por fallas o stubs sin contenido
             if not raw_text and (media_type == "text" or not media_type) and not media_path and not quoted_text:
                 continue
+
+            if not unread_placed and not from_me and any(m["id"] in self._unread_ids for m in (album or [msg])):
+                unread_placed = True
+                push(None, self._unread_separator_html())
 
             # Bloque de mensaje citado / respuesta
             quote_html = ""
@@ -2038,7 +2079,14 @@ class ChatViewPanel(QWidget):
         self._update_pin_bar()
         self.ai_extras.on_messages(messages)
 
-        if self._follow_bottom:
+        if self._scroll_to_unread and unread_placed and self._unread_ids:
+            # Primera vez que se ve el chat con mensajes nuevos: arrancar en el separador, no al final
+            self._scroll_to_unread = False
+            self.txt_messages.scrollToAnchor("unread")
+            sb.setValue(max(0, sb.value() - 24))
+            self._follow_bottom = sb.value() >= sb.maximum() - 40
+            self.btn_bottom.setVisible(not self._follow_bottom)
+        elif self._follow_bottom:
             sb.setValue(sb.maximum())
         elif self._pending_restore is not None:
             sb.setValue(min(self._pending_restore, sb.maximum()))
@@ -3001,6 +3049,8 @@ class ChatViewPanel(QWidget):
             self.input_text.clear()
             self._drafts.pop(chat_jid, None)
             self._cancel_reply()
+            if not at:
+                self._clear_unread_marker()   # al contestar, el aviso de no leídos ya cumplió (como WhatsApp)
             if at:
                 self._on_scheduled(at)
                 return

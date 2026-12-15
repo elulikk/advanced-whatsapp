@@ -44,6 +44,9 @@
   como estaba y ofrece el actualizador de emergencia `ACTUALIZAR_ADVANCEDWHATSAPP.bat`. Si ya se bajó y falta reiniciar, lo avisa.
 - **El APK de Android se compila y se publica solo** (GitHub Actions) cada vez que llega a `main` un cambio de la app de
   Android o del gateway, así el botón «Actualizar Advanced WhatsApp» del celular siempre encuentra la versión nueva.
+- **«N mensajes no leídos» al abrir un chat** (PC): como en WhatsApp, una marca separa lo que ya habías visto de lo
+  nuevo y el chat arranca ahí, en vez de saltar al último mensaje y obligarte a subir buscando dónde habías quedado.
+  Si son muchos, se cargan todos los que hagan falta (hasta 200). Desaparece al contestar o al cambiar de chat.
 - **Menciones con nombre** (PC y Android): en los grupos, un «@» a alguien se veía como un número largo
   (`@123456789012345`, el identificador interno LID de WhatsApp). Ahora se muestra el nombre del contacto, como en
   WhatsApp; si no está agendado, su número o «Contacto (1234)».
