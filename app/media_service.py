@@ -21,6 +21,7 @@ from app.ai import image_reader
 from app.ai.transcription import transcribe_audio, has_transcription_key
 from app.config import get_pref
 from app.gateway_manager import GatewayManager
+from app.logger import log_warning
 
 
 class MediaSignals(QObject):
@@ -313,8 +314,8 @@ def _run():
             if auto and kind == "transcribe":
                 try:
                     db.set_message_transcript_failed(msg_id)   # no se reintenta sola, ni al reabrir la app
-                except Exception:
-                    pass
+                except Exception as e:
+                    log_warning("[Media] No se pudo marcar la transcripción como fallida", e)
             media_signals.job_failed.emit(msg_id)
         finally:
             with _lock:
@@ -338,8 +339,8 @@ def _run_images():
             if auto:
                 try:
                     db.set_message_image_failed(msg_id)   # no se reintenta sola; queda el botón manual
-                except Exception:
-                    pass
+                except Exception as e:
+                    log_warning("[Media] No se pudo marcar la imagen como fallida", e)
             media_signals.job_failed.emit(msg_id)
         finally:
             with _lock:

@@ -78,8 +78,9 @@ def load_app_config():
         except Exception:
             try:
                 config.read(CONFIG_PATH, encoding="latin-1")
-            except Exception:
-                pass
+            except Exception as e:
+                from app.logger import log_warning
+                log_warning("[Config] No se pudo leer config.ini ni en UTF-8 ni en Latin-1", e)
 
     # Asegurar secciones básicas
     for section in ["IA", "GEMINI", "GROQ", "OPENAI", "ANTHROPIC", "GENERAL"]:

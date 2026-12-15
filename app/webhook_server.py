@@ -11,6 +11,7 @@ from app.db import (
     message_exists, revoke_message_local, apply_message_edit, set_message_poll, is_sync_doc,
     mark_messages_read_elsewhere, mark_chat_read_elsewhere, mark_chat_unread_elsewhere
 )
+from app.logger import log_warning
 
 
 class WebhookSignals(QObject):
@@ -379,7 +380,7 @@ class WebhookServer:
             try:
                 self.server.shutdown()
                 self.server.server_close()
-            except Exception:
-                pass
+            except Exception as e:
+                log_warning("[Webhook] No se pudo cerrar el servidor", e)
             self.server = None
             self.thread = None

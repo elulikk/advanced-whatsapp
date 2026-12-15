@@ -67,6 +67,7 @@ from app.ui.voice_recorder import (
     VoiceRecorder, LevelMeter, encode_ogg_opus, whatsapp_waveform, peak_level,
     MIN_SECONDS, MAX_SECONDS, VOICE_DIR, MIC_PRIVACY_HINT
 )
+from app.logger import log_warning
 
 
 FORWARDABLE_TYPES = ("text", "image", "video", "audio", "document", "sticker")
@@ -1460,8 +1461,8 @@ class ChatViewPanel(QWidget):
             return
         try:
             self.gateway.update_contact(jid, name=name or phone, phone=phone)
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Chat] No se pudo avisar al gateway del contacto", e)
         self.contact_updated.emit({"jid": jid})
         QMessageBox.information(self, "Contacto guardado", f"{name or phone} se guardó en tus contactos.")
 
@@ -3059,8 +3060,8 @@ class ChatViewPanel(QWidget):
             if res.get("success"):
                 try:
                     stickerlib.mark_used(sid)
-                except Exception:
-                    pass
+                except Exception as e:
+                    log_warning("[Stickers] No se pudo marcar el sticker como usado", e)
             try:
                 self._sticker_result.emit(chat_jid, res, sent, int(at or 0), quoted_text or "", quoted_sender or "")
             except RuntimeError:   # la ventana se cerró antes de terminar

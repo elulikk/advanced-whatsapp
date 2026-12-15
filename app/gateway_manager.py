@@ -13,6 +13,7 @@ from app.config import (
     GATEWAY_PORT, GATEWAY_URL, WEBHOOK_URL, CONNECTION_WEBHOOK_URL,
     TOKEN_HEADER, get_gateway_token, get_pref
 )
+from app.logger import log_warning
 
 _http = requests.Session()
 _http.headers[TOKEN_HEADER] = get_gateway_token()
@@ -174,8 +175,8 @@ class GatewayManager:
         print(f"[Advanced WhatsApp Gateway] Reiniciando gateway viejo (build {status.get('build') or '?'} -> {self.build})")
         try:
             _http.post(f"{GATEWAY_URL}/shutdown", timeout=3)
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Gateway] No se pudo pedir al gateway viejo que se cierre", e)
         for _ in range(20):
             time.sleep(0.3)
             if not self.get_status().get("online"):
@@ -226,8 +227,8 @@ class GatewayManager:
         if self.log_file:
             try:
                 self.log_file.close()
-            except Exception:
-                pass
+            except Exception as e:
+                log_warning("[Gateway] No se pudo cerrar gateway.log", e)
         try:
             self.log_file = open(err_path, "a", encoding="utf-8", errors="replace")
         except OSError:
@@ -285,8 +286,8 @@ class GatewayManager:
                     if proc is not None and not died:
                         try:
                             proc.kill()
-                        except Exception:
-                            pass
+                        except Exception as e:
+                            log_warning("[Gateway] No se pudo terminar el proceso del gateway", e)
                     self.process = None
                     self.restarts += 1
                     self.start()
@@ -305,8 +306,8 @@ class GatewayManager:
 
         try:
             _http.post(f"{GATEWAY_URL}/shutdown", timeout=2)
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Gateway] No se pudo pedir el cierre del gateway", e)
         self._we_started = False
 
         if self.process:
@@ -316,15 +317,15 @@ class GatewayManager:
             except Exception:
                 try:
                     self.process.kill()
-                except Exception:
-                    pass
+                except Exception as e:
+                    log_warning("[Gateway] No se pudo matar el proceso del gateway", e)
             self.process = None
 
         if self.log_file:
             try:
                 self.log_file.close()
-            except Exception:
-                pass
+            except Exception as e:
+                log_warning("[Gateway] No se pudo cerrar gateway.log", e)
             self.log_file = None
 
         self.is_running = False
@@ -336,8 +337,8 @@ class GatewayManager:
                 data = r.json()
                 data["online"] = True
                 return data
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Gateway] Sin respuesta de /status", e)
         return {
             "online": False,
             "status": "disconnected",

@@ -14,6 +14,7 @@ from typing import Dict, List, Optional, Tuple
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath
 from PySide6.QtMultimedia import QAudioDecoder, QAudioFormat, QAudioOutput, QMediaPlayer
+from app.logger import log_warning
 
 # Geometría de la imagen (px lógicos). La zona clicable de la onda va de WAVE_X0 a WAVE_X1.
 IMG_W, IMG_H = 364, 46
@@ -238,8 +239,8 @@ class VoicePlayer(QObject):
         try:
             from app.config import set_setting
             set_setting("audio_speed", rate)
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Audio] No se pudo guardar la velocidad de reproducción", e)
         self.speed_changed.emit()
 
     def _start(self, msg_id: str, path: str, fraction: float):

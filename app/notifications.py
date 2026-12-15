@@ -22,6 +22,7 @@ from app.config import get_pref
 from app import chat_lock
 from app.db import get_chat, is_chat_muted, find_chat_avatar, _preview_for, get_message, get_revoked_original
 from app.windows_integration import Toaster, thumbnail_from_media_raw, ICON_PNG, make_uri
+from app.logger import log_warning
 
 # Mensajes enviados antes de abrir Advanced WhatsApp: no se anuncian (ya se ven como "no leídos" en la lista)
 BACKLOG_GRACE = 30
@@ -38,8 +39,8 @@ def _display_name(chat: Optional[dict], data: dict) -> str:
     if chat:
         try:
             return resolve_display_name(chat)
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Notificaciones] No se pudo resolver el nombre del chat", e)
     return data.get("push_name") or ("+" + data["phone"] if data.get("phone") else "Mensaje nuevo")
 
 
@@ -85,8 +86,8 @@ class NotificationCenter(QObject):
                 self._sound.setSource(QUrl.fromLocalFile(wav))
                 self._sound.setVolume(0.45)
             self._sound.play()
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Notificaciones] No se pudo reproducir el sonido", e)
 
     # ── Mensajes ──
 

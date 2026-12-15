@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QDialog, QHeaderView, QLabel, QTableWidget, QTable
 from app.db import db_conn, get_chat, get_chats, is_chat_muted, mark_chat_as_read, set_chat_muted
 from app.gateway_manager import GatewayManager
 from app.ui.theme import C
+from app.logger import log_warning
 
 MUTE_SECONDS = 8 * 3600
 
@@ -180,6 +181,6 @@ class Shortcuts:
             after = [c for c in unread if c["jid"] in order and order.index(c["jid"]) > pos]
             if after:
                 target = after[0]
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Atajos] No se pudieron ordenar los chats sin leer", e)
         self.w._on_chat_selected(target)

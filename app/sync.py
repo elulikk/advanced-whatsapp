@@ -17,6 +17,7 @@ from app import awcrypto, backup, secret_store
 from app.awcrypto import BackupError
 from app.config import DATA_DIR, MEDIA_DIR
 from app.db import SYNC_DOC_PREFIX, is_sync_doc, save_message
+from app.logger import log_warning
 
 SECRET_NAME = "sync"
 META_PATH = os.path.join(DATA_DIR, "sync_meta.json")
@@ -124,8 +125,8 @@ def send_now(gateway, full: bool = False) -> dict:
         if old:
             try:
                 gateway.delete_message_for_all(jid, old)   # la foto anterior ya no sirve: que no se junte basura en el chat
-            except Exception:
-                pass
+            except Exception as e:
+                log_warning("[Sync] No se pudo borrar la foto anterior", e)
         return {"sent": True}
     except BackupError as e:
         return {"sent": False, "error": str(e)}

@@ -27,6 +27,7 @@ from typing import Optional
 from urllib.parse import quote
 
 from app.config import BASE_DIR, DATA_DIR, FROZEN, TEST_COPY, WEBHOOK_PORT
+from app.logger import log_warning
 
 APP_ID = "MagTecnologia.AdvancedWhatsapp.1"
 APP_DISPLAY_NAME = "Advanced WhatsApp"
@@ -148,8 +149,8 @@ def _ensure_shortcut(folder: Optional[str]) -> bool:
                     store = link.QueryInterface(propsys.IID_IPropertyStore)
                     if str(store.GetValue(pscon.PKEY_AppUserModel_ID).GetValue()) == APP_ID:
                         return True
-            except Exception:
-                pass
+            except Exception as e:
+                log_warning("[Windows] No se pudo revisar el acceso directo existente", e)
             link = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER,
                                               shell.IID_IShellLink)
             persist = link.QueryInterface(pythoncom.IID_IPersistFile)
@@ -277,8 +278,8 @@ def forward_to_running_instance(uri: str, timeout: float = 25.0) -> bool:
     try:
         # La instancia abierta puede traer su ventana al frente (Windows lo bloquea si no se lo permitimos)
         ctypes.windll.user32.AllowSetForegroundWindow(-1)
-    except Exception:
-        pass
+    except Exception as e:
+        log_warning("[Windows] No se pudo permitir traer la ventana al frente", e)
     body = json.dumps({"uri": uri}).encode("utf-8")
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -289,8 +290,8 @@ def forward_to_running_instance(uri: str, timeout: float = 25.0) -> bool:
             with urllib.request.urlopen(req, timeout=3) as r:
                 if r.status == 200:
                     return True
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Windows] La instancia abierta todavía no responde", e)
         time.sleep(0.5)
     return False
 
@@ -417,8 +418,8 @@ class Toaster:
                 elif line.startswith("err"):
                     self.last_error = line[4:]
                     _log(f"Notificación: {self.last_error}")
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Windows] Se cortó el lector de notificaciones", e)
         if proc.poll() is not None and not self.ready:
             self._failures += 1
 
@@ -435,8 +436,8 @@ class Toaster:
                 self._failures += 1
                 try:
                     self._proc.kill()
-                except Exception:
-                    pass
+                except Exception as e:
+                    log_warning("[Windows] No se pudo terminar el proceso de notificaciones", e)
                 self._proc = None
                 return False
 
@@ -517,8 +518,8 @@ class Toaster:
                 except Exception:
                     try:
                         self._proc.kill()
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        log_warning("[Windows] No se pudo terminar el proceso de notificaciones", e)
                 self._proc = None
 
 

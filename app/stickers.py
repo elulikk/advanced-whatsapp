@@ -19,6 +19,7 @@ import zipfile
 from typing import Callable, Dict, List, Optional
 
 from app.config import MEDIA_DIR
+from app.logger import log_warning
 
 STICKERS_DIR = os.path.join(MEDIA_DIR, "stickers")
 INDEX_NAME = "index.json"
@@ -286,8 +287,8 @@ def import_from_chats(download: bool = True, gateway=None, pack: str = CHATS_PAC
                     path = got["media_path"]
                     try:
                         db.set_message_media_path(row["id"], path)
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        log_warning("[Stickers] No se pudo guardar la ruta del sticker", e)
             if path is None:
                 res["unavailable"] += 1
                 if progress:

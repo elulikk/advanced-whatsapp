@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, Iterator, List, Optional, Tuple
 
 from app import db
+from app.logger import log_warning
 
 PAGE_SIZE = 500
 EMBED_MAX_BYTES = 1_500_000        # imágenes más grandes que esto van a la carpeta aunque se pida incrustar
@@ -204,8 +205,8 @@ class _Media:
                 got = self.downloader(msg)
                 if got and os.path.exists(got):
                     return got
-            except Exception:
-                pass
+            except Exception as e:
+                log_warning("[Exportar] No se pudo bajar un archivo para exportar", e)
         self.missing += 1
         return None
 
@@ -548,8 +549,8 @@ class _PdfOut:
     def abort(self):
         try:
             self.p.end()
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Exportar] No se pudo cerrar el PDF al cancelar", e)
 
 
 def _chunks(text: str, size: int = 1200) -> List[str]:

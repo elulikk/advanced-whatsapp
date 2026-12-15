@@ -9,6 +9,7 @@ from app.gateway_manager import GatewayManager
 from app.ui.chat_list import AvatarWidget, ElidedLabel
 from app.ui.theme import C
 from app.ui.icons import icon
+from app.logger import log_warning
 
 
 def _is_placeholder_name(name: str) -> bool:
@@ -110,8 +111,8 @@ class ContactEditDialog(QDialog):
         # 2. Notificar al gateway
         try:
             GatewayManager.get_instance().update_contact(jid, name=name, phone=phone if phone else None)
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Contactos] No se pudo avisar al gateway del contacto", e)
 
         self.chat_data["name"] = name
         self.chat_data["custom_name"] = name   # prevalece sobre el nombre que mande WhatsApp
@@ -278,8 +279,8 @@ class NewChatDialog(QDialog):
             save_or_update_contact(jid, name=name, phone=clean_digits)
             try:
                 GatewayManager.get_instance().update_contact(jid, name=name, phone=clean_digits)
-            except Exception:
-                pass
+            except Exception as e:
+                log_warning("[Contactos] No se pudo avisar al gateway del contacto", e)
 
         self.selected_chat = chat
         self.chat_ready.emit(chat)

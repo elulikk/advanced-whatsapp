@@ -11,6 +11,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
+from app.logger import log_warning
+
 ARGS = sys.argv[1:]
 LAUNCH_URI = next((a for a in ARGS if a.lower().startswith("advancedwhatsapp:")), None)
 BACKGROUND = "--background" in ARGS
@@ -38,8 +40,8 @@ def _wait_for_previous():
         if h:
             k32.WaitForSingleObject(h, 45000)
             k32.CloseHandle(h)
-    except Exception:
-        pass
+    except Exception as e:
+        log_warning("[Inicio] No se pudo esperar a la instancia anterior", e)
 
 
 _wait_for_previous()
@@ -82,8 +84,8 @@ if not acquire_single_instance():
                     None, "Advanced WhatsApp ya está abierto pero no responde.\n\nCerralo desde el Administrador de tareas "
                     f"(pestaña Detalles, proceso pythonw.exe con PID {running}; ojo que otras apps de Python "
                     "también se llaman pythonw.exe) y volvé a abrirlo.", "Advanced WhatsApp", 0x30 | 0x10000 | 0x40000)
-            except Exception:
-                pass
+            except Exception as e:
+                log_warning("[Inicio] No se pudo mostrar el aviso de app colgada", e)
     sys.exit(0)
 
 try:
@@ -108,8 +110,8 @@ def _set_windows_app_id():
     try:
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
-    except Exception:
-        pass
+    except Exception as e:
+        log_warning("[Inicio] No se pudo fijar la identidad de la app en Windows", e)
 
 
 from app.db import init_db

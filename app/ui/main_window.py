@@ -30,6 +30,7 @@ from app.ui.effects import WindowPolisher
 from app.ui import lock_dialogs
 from app.ui.app_lock import AppLockOverlay
 from app.ui.shortcuts import Shortcuts
+from app.logger import log_warning
 
 
 class MainWindow(QMainWindow):
@@ -214,8 +215,8 @@ class MainWindow(QMainWindow):
                 split = self._settings.value("window/splitter")
                 if split is not None:
                     self.splitter.restoreState(split)
-            except Exception:
-                pass
+            except Exception as e:
+                log_warning("[Ventana] No se pudo restaurar el tamaño del panel", e)
         if self._settings.value("window/maximized", False) in (True, "true"):
             self.showMaximized()
         else:
@@ -259,8 +260,8 @@ class MainWindow(QMainWindow):
             if not self.isMaximized():
                 self._settings.setValue("window/geometry", self.saveGeometry())
             self._settings.setValue("window/splitter", self.splitter.saveState())
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Ventana] No se pudo guardar la posición de la ventana", e)
 
     def _focus_chat_search(self):
         self.nav_rail.set_tab("chats")
@@ -487,8 +488,8 @@ class MainWindow(QMainWindow):
             try:
                 import ctypes
                 ctypes.windll.user32.SetForegroundWindow(int(self.winId()))
-            except Exception:
-                pass
+            except Exception as e:
+                log_warning("[Ventana] No se pudo traer la ventana al frente", e)
 
     def _test_notification(self):
         """Botón de Configuración: muestra una notificación de ejemplo."""
@@ -679,8 +680,8 @@ class MainWindow(QMainWindow):
         self._unread_total = unread
         try:
             self._badge.set_count(int(self.winId()), unread)
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Ventana] No se pudo poner el contador en la barra de tareas", e)
         if self._tray:
             self._tray.setIcon(self._tray_icon(unread))
             self._tray.setToolTip(f"{APP_NAME}\n{unread} chats sin leer" if unread else APP_NAME)

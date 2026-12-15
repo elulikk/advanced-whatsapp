@@ -14,6 +14,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from app.backup import Section, register_section
 from app.config import CONFIG_PATH
 from app.db import db_conn
+from app.logger import log_warning
 
 PLATFORM_PC = ("pc",)
 
@@ -271,8 +272,8 @@ def _read_raw_config() -> configparser.ConfigParser:
     cfg = configparser.ConfigParser(interpolation=None)
     try:
         cfg.read(CONFIG_PATH, encoding="utf-8")
-    except Exception:
-        pass
+    except Exception as e:
+        log_warning("[Copias] No se pudo leer config.ini", e)
     return cfg
 
 

@@ -18,7 +18,7 @@ from typing import Dict, List, Optional
 
 from PySide6.QtCore import QObject, Signal
 
-from app.db import db_conn
+from app.db import db_conn, _columna_ya_existe
 
 SHAPES = {
     "circle":   "Círculo",
@@ -110,8 +110,8 @@ def ensure_tables(conn) -> None:
     for column in ("expire_business INTEGER DEFAULT 0", "fx_row TEXT DEFAULT ''", "fx_name TEXT DEFAULT ''"):
         try:
             conn.execute(f"ALTER TABLE tags ADD COLUMN {column}")
-        except Exception:
-            pass
+        except Exception as e:
+            _columna_ya_existe(e)
     # Sin FK al chat: si un chat '@lid' se une a su chat de teléfono, la asignación se mueve (ver db.py)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS chat_tags (

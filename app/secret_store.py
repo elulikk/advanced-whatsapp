@@ -34,8 +34,9 @@ def _protect(data: bytes) -> str:
                     return "dpapi:" + base64.b64encode(ctypes.string_at(out.pbData, out.cbData)).decode()
                 finally:
                     ctypes.windll.kernel32.LocalFree(out.pbData)
-        except Exception:
-            pass
+        except Exception as e:
+            from app.logger import log_warning
+            log_warning("[Claves] Windows (DPAPI) no pudo cifrar; se guarda sin cifrar", e)
     return "plain:" + base64.b64encode(data).decode()
 
 

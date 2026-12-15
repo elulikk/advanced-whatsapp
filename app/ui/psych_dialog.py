@@ -13,6 +13,7 @@ from app.ai.ai_service import AIService
 from app.ai import psych_analysis as pa
 from app.db import get_messages, get_chats_for_self_analysis
 from app.ui.theme import C
+from app.logger import log_warning
 
 # El tema global (app/ui/theme.py) define botones, combos, pestañas, campos y menús
 _BTN = _COMBO = _TABS = _INPUT = _MENU = ""
@@ -356,8 +357,8 @@ class PsychAnalysisDialog(QDialog):
         def run():
             try:
                 self._models_ready.emit(prov, pa.list_models(prov))
-            except Exception:
-                pass
+            except Exception as e:
+                log_warning("[Análisis] No se pudieron listar los modelos", e)
         threading.Thread(target=run, daemon=True).start()
 
     def _set_model(self, model: str):

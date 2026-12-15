@@ -24,6 +24,7 @@ from app.gateway_manager import GatewayManager
 from app.ui.chat_list import AvatarWidget
 from app.ui.icons import tool_button, pixmap, icon
 from app.ui.theme import C
+from app.logger import log_warning
 
 IMAGE_SECONDS = 6.0
 FONTS = {0: "Segoe UI", 1: "Georgia", 2: "Segoe Script", 3: "Segoe Print", 4: "Impact", 5: "Impact"}
@@ -349,8 +350,8 @@ class StatusViewerDialog(QDialog):
             try:
                 self._player.stop()
                 self._player.setSource(QUrl())
-            except Exception:
-                pass
+            except Exception as e:
+                log_warning("[Estados] No se pudo detener el reproductor", e)
 
     def _show_current(self):
         contact, item = self._current()

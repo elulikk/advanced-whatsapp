@@ -5,6 +5,13 @@ import time
 from contextlib import contextmanager
 from typing import List, Dict, Optional, Any
 from app.config import DB_PATH
+from app.logger import log_warning
+
+
+def _columna_ya_existe(error: Exception) -> None:
+    """Las migraciones agregan columnas que en una base ya migrada existen: eso es lo normal, no un error."""
+    if "duplicate column" not in str(error).lower():
+        log_warning("[DB] Falló una migración", error)
 
 
 # Los documentos de sincronización con el celular («awsync-….awsync», ver app/sync.py) viajan por el chat «Mi número»
@@ -44,8 +51,8 @@ def _migrate_legacy_v1(cursor):
         """)
         # Eliminar el chat duplicado vacío de Marithza
         cursor.execute("DELETE FROM chats WHERE jid = '5467627647112@lid'")
-    except Exception:
-        pass
+    except Exception as e:
+        log_warning("[DB] Migración del chat duplicado", e)
 
 
 
@@ -223,24 +230,24 @@ def init_db():
         # Migraciones seguras
         try:
             cursor.execute("ALTER TABLE messages ADD COLUMN quoted_text TEXT")
-        except Exception:
-            pass
+        except Exception as e:
+            _columna_ya_existe(e)
         try:
             cursor.execute("ALTER TABLE messages ADD COLUMN quoted_sender TEXT")
-        except Exception:
-            pass
+        except Exception as e:
+            _columna_ya_existe(e)
         try:
             cursor.execute("ALTER TABLE chats ADD COLUMN avatar_path TEXT")
-        except Exception:
-            pass
+        except Exception as e:
+            _columna_ya_existe(e)
         try:
             cursor.execute("ALTER TABLE contacts ADD COLUMN notes TEXT")
-        except Exception:
-            pass
+        except Exception as e:
+            _columna_ya_existe(e)
         try:
             cursor.execute("ALTER TABLE chats ADD COLUMN notes TEXT")
-        except Exception:
-            pass
+        except Exception as e:
+            _columna_ya_existe(e)
         # media_raw: mensaje serializado para poder descargar el archivo después (historial)
         # transcript: transcripción de notas de voz (Whisper)
         # pinned_at: momento (epoch) en que se fijó el mensaje en su chat; NULL = no fijado
@@ -257,20 +264,20 @@ def init_db():
                        "image_desc TEXT", "image_ocr TEXT", "image_failed INTEGER DEFAULT 0"):
             try:
                 cursor.execute(f"ALTER TABLE messages ADD COLUMN {column}")
-            except Exception:
-                pass
+            except Exception as e:
+                _columna_ya_existe(e)
         # custom_name: nombre que puso el usuario; prevalece sobre el que manda WhatsApp o la agenda
         # manual_unread: chat marcado como no leído a mano (sin mensajes sin leer reales)
         for column in ("custom_name TEXT", "manual_unread INTEGER DEFAULT 0"):
             try:
                 cursor.execute(f"ALTER TABLE chats ADD COLUMN {column}")
-            except Exception:
-                pass
+            except Exception as e:
+                _columna_ya_existe(e)
         # muted_until: notificaciones silenciadas hasta ese momento (epoch); -1 = para siempre
         try:
             cursor.execute("ALTER TABLE chats ADD COLUMN muted_until INTEGER DEFAULT 0")
-        except Exception:
-            pass
+        except Exception as e:
+            _columna_ya_existe(e)
 
         # Tags visuales de los chats (definiciones y asignaciones)
         from app.tags import ensure_tables as _ensure_tag_tables

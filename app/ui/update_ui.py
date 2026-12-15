@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 from app import updater
 from app.config import APP_VERSION, FROZEN, get_pref, set_pref, get_setting
 from app.ui.theme import C
+from app.logger import log_warning
 
 
 def configured_repo() -> str:
@@ -214,8 +215,8 @@ class UpdateController(QObject):
         try:   # un gateway que no arrancó esta app también traba los archivos: pedirle que salga
             from app import gateway_manager as gm
             gm._http.post(f"{gm.GATEWAY_URL}/shutdown", timeout=2)
-        except Exception:
-            pass
+        except Exception as e:
+            log_warning("[Actualizar] No se pudo pedir al gateway que se cierre", e)
 
     def _install(self, path: str):
         """Cierra la app (y el gateway) con orden y lanza el instalador en silencio."""
