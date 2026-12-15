@@ -5,6 +5,8 @@ Gestión integral de Inteligencia Artificial (Google Gemini, Groq, OpenAI, Claud
 estado de la sesión de WhatsApp y parámetros del sistema.
 """
 
+import os
+
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QCheckBox, QGroupBox, QMessageBox,
@@ -710,13 +712,22 @@ class SettingsPanel(QWidget):
         btn_news = QPushButton("Ver novedades")
         btn_news.setCursor(Qt.PointingHandCursor)
         btn_news.clicked.connect(self._show_changelog)
-        layout.addWidget(btn_news, 0, Qt.AlignLeft)
+        btn_log = QPushButton("Ver registro (logs)")
+        btn_log.setCursor(Qt.PointingHandCursor)
+        btn_log.setToolTip("Lo que la app va anotando, en vivo, y el log del servicio de WhatsApp")
+        btn_log.clicked.connect(self._show_log_console)
+        news_row = QHBoxLayout()
+        news_row.addWidget(btn_news)
+        news_row.addWidget(btn_log)
+        news_row.addStretch()
+        layout.addLayout(news_row)
 
         group = QGroupBox("Datos locales")
         grid = QGridLayout(group)
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(6)
-        rows = [("Carpeta de datos:", DATA_DIR), ("Base de datos:", DB_PATH), ("Gateway interno:", GATEWAY_URL)]
+        rows = [("Carpeta de datos:", DATA_DIR), ("Base de datos:", DB_PATH), ("Gateway interno:", GATEWAY_URL),
+                ("Logs (uno por día):", os.path.join(DATA_DIR, "logs"))]
         for i, (k, v) in enumerate(rows):
             lk = QLabel(k)
             lk.setObjectName("subtle")
@@ -736,6 +747,16 @@ class SettingsPanel(QWidget):
         layout.addWidget(self.update_box)
         layout.addStretch()
         return tab
+
+    def _show_log_console(self):
+        from app.ui.log_console import LogConsole
+        if getattr(self, "_log_console", None) is None:
+            self._log_console = LogConsole(self.window())
+            self._log_console.setAttribute(Qt.WA_DeleteOnClose)
+            self._log_console.destroyed.connect(lambda: setattr(self, "_log_console", None))
+        self._log_console.show()
+        self._log_console.raise_()
+        self._log_console.activateWindow()
 
     def _show_changelog(self):
         """Muestra CHANGELOG.md (novedades de cada versión) en un diálogo, sin salir de la app."""

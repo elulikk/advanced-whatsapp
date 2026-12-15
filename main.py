@@ -17,36 +17,9 @@ BACKGROUND = "--background" in ARGS
 
 
 def _setup_logging():
-    """Con pythonw no hay consola: los print() y los errores no capturados van a ~/.magsapp/app.log."""
-    from app.config import DATA_DIR
-    log_path = os.path.join(DATA_DIR, "app.log")
-    try:
-        if os.path.getsize(log_path) > 2 * 1024 * 1024:
-            os.replace(log_path, log_path + ".old")
-    except OSError:
-        pass
-    try:
-        log = open(log_path, "a", encoding="utf-8", errors="replace", buffering=1)
-    except OSError:
-        return
-    if sys.stdout is None or not sys.stdout.isatty():
-        sys.stdout = log
-    if sys.stderr is None or not sys.stderr.isatty():
-        sys.stderr = log
-    print(f"\n===== Advanced WhatsApp iniciado {time.strftime('%Y-%m-%d %H:%M:%S')} (pid {os.getpid()}) =====")
-
-    import traceback
-    import threading
-
-    def _hook(exc_type, exc, tb):
-        print("[Advanced WhatsApp] Error no capturado:\n" + "".join(traceback.format_exception(exc_type, exc, tb)))
-    sys.excepthook = _hook
-    threading.excepthook = lambda a: _hook(a.exc_type, a.exc_value, a.exc_traceback)
-    try:
-        import faulthandler
-        faulthandler.enable(log)   # cuelgues duros de Qt/C también dejan rastro
-    except Exception:
-        pass
+    """Con pythonw no hay consola: los print() y los errores no capturados van al log del día (app/logger.py)."""
+    from app import logger
+    logger.instalar("Advanced WhatsApp")
 
 
 def _wait_for_previous():
@@ -82,10 +55,13 @@ PID_FILE = os.path.join(DATA_DIR, "app.pid")
 def _log_relaunch(text: str):
     """La segunda instancia no abre el log completo: deja una línea para saber qué pasó al reabrir."""
     try:
-        with open(os.path.join(DATA_DIR, "app.log"), "a", encoding="utf-8", errors="replace") as f:
-            f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] [reabrir pid {os.getpid()}] {text}\n")
+        from app.logger import ruta_del_dia
+        ruta = ruta_del_dia()
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        with open(ruta, "a", encoding="utf-8", errors="replace") as f:
+            f.write(f"{time.strftime('%H:%M:%S')} [reabrir pid {os.getpid()}] {text}\n")
     except OSError:
-        pass
+        pass   # la segunda instancia se cierra igual; solo se pierde esta línea
 
 
 if not acquire_single_instance():
