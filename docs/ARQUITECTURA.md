@@ -102,6 +102,7 @@ Todos exigen el token (en Android, también `/status`). Cuerpos y respuestas son
 | Método y ruta | Cuerpo principal |
 |---|---|
 | `POST /send` | `{to, text, quoted?, image_path\|document_path\|video_path\|audio_path\|sticker_path\|image_url, image_thumb, document_name, mimetype, audio_seconds, audio_waveform}`. Prioridad de adjuntos: documento, imagen, video, audio, sticker, url. Devuelve `{success, message_id}`; 404 si falta el archivo, 503 si no hay conexión |
+| `POST /check-number` | `{phones: [..]}` (hasta 5). El primero que tenga WhatsApp: `{success, exists, phone, jid}`. Lo usan los enlaces `wa.me` / `whatsapp://` (app/wa_links.py) |
 | `POST /react` | `{to, message_id, from_me, participant, emoji}` |
 | `POST /read` | `{to, messages:[ids]}`: tildes azules (en grupos solo ids de los que se conoce el remitente) |
 | `POST /delete` | `{to, message_id}`: eliminar para todos |

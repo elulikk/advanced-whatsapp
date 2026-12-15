@@ -57,7 +57,7 @@ def get_gateway_token() -> str:
 
 
 APP_NAME = "Advanced WhatsApp - Desktop"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 
 CONFIG_PATH = os.path.join(DATA_DIR, "config.ini")
 MAGNETO_CONFIG_PATH = os.path.abspath(os.path.join(BASE_DIR, "..", "MAGNETO", "config.ini"))

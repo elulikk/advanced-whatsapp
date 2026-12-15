@@ -81,7 +81,8 @@ Aplicación de escritorio nativa para Windows tipo **WhatsApp Desktop**, constru
      entregan en orden después. Antes, tras unos reintentos, se perdían.
    - Reconexión con espera creciente (3 s → 60 s) sin internet; errores sueltos de Baileys ya no tumban el gateway.
    - Advanced WhatsApp figura "en línea" solo con la ventana al frente: así el celular sigue recibiendo sus notificaciones.
-   - Errores de Python a `~/.magsapp/app.log` (con `pythonw` no hay consola); arranque de Node en `gateway_stderr.log`.
+   - Errores de Python a `~/.magsapp/logs/AÑO/MM_MES/DD.txt` (uno por día; se ven en Acerca de › «Ver registro»);
+     arranque de Node en `gateway_stderr.log`.
 
 4. **Arquitectura Robusta y Desacoplada**:
    - **Frontend**: PySide6 (Qt para Python) de alto rendimiento, nativo para Windows.

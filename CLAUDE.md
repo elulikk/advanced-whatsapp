@@ -7,7 +7,8 @@ mismo `gateway/server.js`. Todo el texto de UI, comentarios y commits está en e
 ## Arquitectura
 
 ```
-main.py            Arranque: instancia única, log a ~/.magsapp/app.log, splash y MainWindow (que inicia WebhookServer y GatewayManager)
+main.py            Arranque: instancia única, logs por día (app/logger.py), splash en proceso aparte (ui/splash_proceso.py) y
+                   MainWindow (que inicia WebhookServer y GatewayManager)
 app/
   config.py        Rutas (~/.magsapp), puertos, token compartido, config.ini y preferencias (get_pref/set_pref)
   db.py            SQLite (WAL) ~/.magsapp/magsapp.db: chats, messages, contacts, reactions (+ tags, ver tags.py)
@@ -16,7 +17,10 @@ app/
   media_service.py    Descarga de multimedia bajo demanda y transcripción de notas de voz (hilo aparte)
   notifications.py / windows_integration.py   Toasts, bandeja, advancedwhatsapp://, instancia única, inicio con Windows
   tags.py          Tags visuales de chats (tablas tags / chat_tags)
-  ai/              ai_service (Gemini/Groq/OpenAI/Claude con fallback), message_summary, psych_analysis,
+  logger.py        Logs por día + log_error/log_warning: nunca `except: pass`, siempre dejar rastro
+  wa_links.py      Enlaces wa.me / whatsapp:// que abren el chat con borrador (registro en windows_integration)
+  ai/              ai_service (Gemini/Groq/OpenAI/Claude con fallback), usage (uso y costo de cada llamada, uso_ia.db),
+                   ocr_windows (texto de fotos sin IA), message_summary, psych_analysis,
                    reply_polisher, transcription (Whisper), smart_features (lo que te perdiste, respuestas rápidas,
                    búsqueda por significado, fechas detectadas, traducción, «sin responder»; widgets en ui/ai_extras.py)
   reminders.py     Recordatorios locales (recordatorios.json + aviso por notificación)
@@ -47,7 +51,9 @@ node --check gateway/server.js     # chequeo de sintaxis del gateway
 - **Mandar algo por WhatsApp desde la terminal / otra sesión de Claude** (sin computer use, con la app abierta):
   `python tools/enviar.py ARCHIVO [--a yo|NUMERO] [--texto "..."]`. Por defecto va a uno mismo; usa `POST /send`
   del gateway con el token de `~/.magsapp/gateway.token`.
-- Logs: `~/.magsapp/app.log` (Python), `gateway.log` (Node), `gateway_stderr.log`, `npm_install.log`.
+- Logs: `~/.magsapp/logs/AÑO/MM_MES/DD.txt` (Python, uno por día; Acerca de › «Ver registro»), `gateway.log` (Node),
+  `gateway_stderr.log`, `npm_install.log`.
+- Capturas de la interfaz sin abrirla (datos de ejemplo, sin gateway): `python tools/capturas_ui.py [carpeta]`.
 
 ## Tests
 
@@ -83,6 +89,8 @@ La versión de la PC sale de `APP_VERSION` en `app/config.py` (subirla antes de 
 
 - Gateway y webhook escuchan solo en `127.0.0.1` y exigen el header `X-AdvancedWhatsapp-Token` (excepto `GET /status` en escritorio).
   Para dos procesos que se hablan, cualquier endpoint nuevo hereda eso; no agregar rutas sin pasar por el middleware.
+- Python: nunca `except: pass`; registrar con `log_warning`/`log_error` de `app/logger.py` (no repite el mismo mensaje más
+  de una vez por minuto, así que sirve también dentro de bucles).
 - El gateway nunca debe tumbarse por un error suelto: handlers con `try/catch`, promesas con `.catch`, y lo que no se puede entregar a la app
   va a la bandeja de salida (`deliverReliably`) en vez de perderse.
 - Los archivos multimedia **no** se bajan al llegar el mensaje: se guarda `media_raw` y se baja al abrirlo (`POST /media/download`).

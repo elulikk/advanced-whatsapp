@@ -2,6 +2,32 @@
 
 ## Sin publicar
 
+### Nuevo (PC, 1.1.0): lo mejor de ERIK
+- **Abrir los enlaces de WhatsApp en la app**: un «Enviar WhatsApp» de una página (`wa.me`, `api.whatsapp.com`,
+  `whatsapp://send`) abre el chat de ese número en Advanced WhatsApp con el texto del enlace como borrador, para
+  revisarlo antes de mandarlo (si el celular argentino viene sin el 9, se lo agrega). Se activa sola si ninguna otra app
+  tomó esos enlaces; si no, en Ajustes › Notificaciones y Windows › «Abrir los enlaces de WhatsApp con Advanced WhatsApp».
+- **Leer el texto de una foto sin IA**: «Solo el texto, sin IA» en cada foto usa el lector que trae Windows: gratis,
+  sin conexión y sin que la foto salga de la PC. Sin clave de IA con visión, «Leer imagen» también lo usa, y si la IA
+  falla (cuota, red) el texto se lee igual.
+- **Uso y costo de la IA** (Ajustes › Inteligencia artificial): cuántas llamadas, tokens, costo estimado y demora por
+  función (resumir, pulir, traducir, leer fotos, transcribir…) y por modelo, en el período que elijas. El precio de
+  cada modelo se carga ahí mismo; sin precio no se inventa el costo.
+- **Registro (logs) por día y consola de logs**: Acerca de › «Ver registro» muestra en vivo lo que anota la app (con
+  filtro y «solo errores») y el log del servicio de WhatsApp. Un archivo por día con la hora en cada línea, en vez de un
+  `app.log` que se pisaba a los 2 MB; los de más de 60 días se borran solos.
+- **La pantalla de carga ya no se traba**: corre en su propio proceso y aparece apenas abrís la app, antes de cargar el
+  resto; la llama sigue fluida mientras se abre la base y se conecta WhatsApp.
+- **Ícono de la bandeja más firme**: ya no quedan íconos fantasma después de un cierre forzado y vuelve solo si se
+  reinicia el Explorador de Windows.
+- **«Actualizar Advanced WhatsApp» también sin Git**: si la carpeta se bajó como zip o la PC no tiene Git, baja el zip de
+  la versión nueva, lo prueba aparte y copia solo lo que cambió; si algo no se puede escribir, vuelve todo atrás.
+
+### Cambios (PC)
+- Los errores que antes se descartaban en silencio (52 lugares) ahora quedan anotados en el registro.
+- Para desarrollo: `tools/capturas_ui.py` (capturas de la interfaz sin abrir la app, con datos de ejemplo) y el zip de
+  cada commit en `dist/` (`tools/instalar_hook_zip.bat`). Gateway: nueva ruta `POST /check-number`.
+
 ### Nuevo
 - **Notificaciones de Android al estilo WhatsApp**: se lee el mensaje completo (hasta 300 caracteres) con la foto del
   contacto, y en los grupos el autor y la inicial de cada uno; varios chats se juntan debajo de un resumen
