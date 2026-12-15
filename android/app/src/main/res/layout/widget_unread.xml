@@ -15,7 +15,7 @@
         android:paddingEnd="6dp"
         android:paddingBottom="4dp"
         android:text="Sin leer"
-        android:textColor="#FF7A18"
+        android:textColor="#38C6F4"
         android:textSize="14sp"
         android:textStyle="bold" />
 
@@ -37,7 +37,7 @@
             android:layout_height="match_parent"
             android:gravity="center"
             android:text="Todo al día ✓"
-            android:textColor="#9A8E87"
+            android:textColor="#8EA0BA"
             android:textSize="14sp" />
     </FrameLayout>
 </LinearLayout>

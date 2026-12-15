@@ -71,7 +71,7 @@ fun AlbumBubble(
         ) {
             if (showSender && !first.senderName.isNullOrBlank()) {
                 Text(
-                    first.senderName, color = C.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                    first.senderName, color = C.accentHi, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 5.dp),
                 )
             }

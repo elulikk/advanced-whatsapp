@@ -42,7 +42,7 @@ import com.advancedwhatsapp.app.data.Stats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val RECEIVED = Color(0xFF6B5F58)
+private val RECEIVED = Color(0xFF65789A)
 
 /** Estadísticas de tus chats (pantalla completa, sin cambiar de ruta): con quién hablás más, por día y hora, y respuestas. */
 @Composable
@@ -144,7 +144,7 @@ private fun Title(text: String) {
 @Composable
 private fun Empty() = Text("Sin mensajes en este período", color = C.text3, fontSize = 13.sp)
 
-/** Barras apiladas (enviados abajo en verde, recibidos arriba en gris) con etiquetas cada `labelEvery` barras. */
+/** Barras apiladas (enviados abajo en azul, recibidos arriba en gris) con etiquetas cada `labelEvery` barras. */
 @Composable
 private fun BarChart(items: List<Stats.Bucket>, labelEvery: Int) {
     val max = items.maxOfOrNull { it.total } ?: 0

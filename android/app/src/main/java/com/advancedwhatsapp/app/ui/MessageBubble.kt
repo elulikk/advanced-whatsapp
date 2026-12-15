@@ -150,11 +150,11 @@ fun MessageBubble(
                 .padding(horizontal = 9.dp, vertical = 5.dp),
         ) {
             if (showSender && !m.senderName.isNullOrBlank()) {
-                Text(m.senderName, color = C.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(m.senderName, color = C.accentHi, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             m.quotedText?.takeIf { it.isNotBlank() }?.let { q ->
                 Column(Modifier.padding(bottom = 4.dp).fillMaxWidth().background(Color(0x33000000), RoundedCornerShape(6.dp)).padding(6.dp)) {
-                    m.quotedSender?.takeIf { it.isNotBlank() }?.let { Text(it, color = C.accent, fontSize = 12.sp, maxLines = 1) }
+                    m.quotedSender?.takeIf { it.isNotBlank() }?.let { Text(it, color = if (m.fromMe) C.emberHi else C.accentHi, fontSize = 12.sp, maxLines = 1) }
                     Text(q, color = C.text2, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -321,7 +321,7 @@ private fun contactText(m: Message): String {
 @Composable
 internal fun StatusTicks(status: String) {
     when (status) {
-        "read" -> Icon(Icons.Default.DoneAll, "Leído", tint = C.link, modifier = Modifier.size(15.dp))
+        "read" -> Icon(Icons.Default.DoneAll, "Leído", tint = C.read, modifier = Modifier.size(15.dp))
         "delivered" -> Icon(Icons.Default.DoneAll, "Entregado", tint = C.text2, modifier = Modifier.size(15.dp))
         else -> Icon(Icons.Default.Done, "Enviado", tint = C.text2, modifier = Modifier.size(15.dp))
     }
@@ -471,7 +471,7 @@ private fun VoiceContent(
     }
 }
 
-private val BAR_OUT = Color(0xFF8FE9CF)
+private val BAR_OUT = C.emberHi
 
 /** Duración declarada por WhatsApp en el audio recibido; 0 si no se conoce (por ejemplo, los que mandé yo). */
 private fun audioSeconds(m: Message): Int {

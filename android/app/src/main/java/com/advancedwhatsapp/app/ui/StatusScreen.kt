@@ -85,7 +85,7 @@ import kotlin.concurrent.thread
 
 private const val ERROR_MS = 4_000L
 private const val PLAYER_GRACE_MS = 3_000L   // por si el reproductor nunca avisa que terminó
-private val DEFAULT_TEXT_BACKGROUND = Color(0xFF0C4437)
+private val DEFAULT_TEXT_BACKGROUND = Color(0xFF1B4A86)
 
 /** Una lista fija: los estados que llegan mientras mirás no cambian el orden bajo el dedo. */
 private data class ViewerStart(val contacts: List<StatusContact>, val index: Int)

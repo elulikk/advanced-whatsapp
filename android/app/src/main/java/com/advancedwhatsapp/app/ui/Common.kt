@@ -48,32 +48,36 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** Paleta de la app de escritorio (app/ui/theme.py): negro con brasas y el verde de WhatsApp. */
+/** Paleta de la app de escritorio (app/ui/theme.py): azul oscuro con detalles celestes. */
 object C {
-    val rail = Color(0xFF120F0D)
-    val panel = Color(0xFF181412)
-    val surface = Color(0xFF201B19)
-    val raised = Color(0xFF29221F)
-    val border = Color(0xFF372D28)
-    val chatBg = Color(0xFF0F0C0B)
-    val bubbleIn = Color(0xFF28211E)
-    val bubbleOut = Color(0xFF0C4437)
-    val text = Color(0xFFE6E0DC)
-    val text2 = Color(0xFF9A8E87)
-    val text3 = Color(0xFF77695F)
-    val accent = Color(0xFF1FA37F)
-    val accentDim = Color(0xFF16332B)
-    val onAccent = Color(0xFF0B1114)
-    val ember = Color(0xFFFF7A18)
-    val emberDim = Color(0xFF3A1F10)
-    val link = Color(0xFF53BDEB)
+    // Paleta azul, la misma de la PC (app/ui/theme.py)
+    val rail = Color(0xFF0B1220)
+    val panel = Color(0xFF0F1828)
+    val surface = Color(0xFF152035)
+    val raised = Color(0xFF1B2942)
+    val border = Color(0xFF25365A)
+    val chatBg = Color(0xFF0A111D)
+    val bubbleIn = Color(0xFF1A2740)
+    val bubbleOut = Color(0xFF1B4A86)
+    val text = Color(0xFFE4EAF3)
+    val text2 = Color(0xFF8EA0BA)
+    val text3 = Color(0xFF65789A)
+    val accent = Color(0xFF3B8BEB)
+    val accentDim = Color(0xFF152B4D)
+    val onAccent = Color(0xFF06101F)
+    val ember = Color(0xFF38C6F4)
+    val emberHi = Color(0xFF8FDCFF)   // celeste claro: se lee sobre el globo azul
+    val accentHi = Color(0xFF5EA3F5)  // nombres dentro de los globos
+    val read = Color(0xFF53BDEB)      // tildes de leído
+    val emberDim = Color(0xFF0F2D44)
+    val link = Color(0xFF6CC4FF)
     val danger = Color(0xFFE5534B)
     val warn = Color(0xFFD9A33A)
 }
 
 /**
  * Botón de acción dentro de una burbuja (Abrir, Descargar, Transcribir…): píldora con fondo, borde e ícono,
- * para que se lea como botón y no como un link. [primary] lo pinta con el verde de la app.
+ * para que se lea como botón y no como un link. [primary] lo pinta con el azul de la app.
  */
 @Composable
 fun BubbleButton(
