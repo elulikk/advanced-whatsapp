@@ -93,7 +93,7 @@ object Organization {
     private fun longsOf(a: JSONArray?): Set<Long> = if (a == null) emptySet() else (0 until a.length()).map { a.getLong(it) }.toSet()
     private fun stringsOf(a: JSONArray?): Set<String> = if (a == null) emptySet() else (0 until a.length()).map { a.getString(it) }.toSet()
 
-    fun rulesFromJson(s: String?): FolderRules = runCatching {
+    fun rulesFromJson(s: String?): FolderRules = logged("Organization") {
         val o = JSONObject(s.orEmpty().ifEmpty { "{}" })
         FolderRules(
             tabs = longsOf(o.optJSONArray("tabs")),

@@ -180,11 +180,11 @@ object Db {
                 }
                 if (o < 3) {
                     for (col in listOf("custom_name TEXT", "notes TEXT", "manual_unread INTEGER DEFAULT 0")) {
-                        runCatching { d.execSQL("ALTER TABLE chats ADD COLUMN $col") }
+                        runCatching { d.execSQL("ALTER TABLE chats ADD COLUMN $col") }   // esperable: la columna ya existe
                     }
                 }
                 if (o < 4) {
-                    runCatching { d.execSQL("ALTER TABLE chats ADD COLUMN is_archived INTEGER DEFAULT 0") }
+                    runCatching { d.execSQL("ALTER TABLE chats ADD COLUMN is_archived INTEGER DEFAULT 0") }   // esperable: la columna ya existe
                     createOrganization(d)
                 }
                 if (o < 5) createIndexes(d)
@@ -222,7 +222,7 @@ object Db {
     private fun ensureExtras(d: SQLiteDatabase) {
         for (col in listOf("starred_at INTEGER DEFAULT 0", "pinned_at INTEGER DEFAULT 0", "revoked_orig TEXT", "poll_json TEXT",
             "image_desc TEXT", "image_ocr TEXT")) {
-            runCatching { d.execSQL("ALTER TABLE messages ADD COLUMN $col") }
+            runCatching { d.execSQL("ALTER TABLE messages ADD COLUMN $col") }   // esperable: la columna ya existe
         }
         d.execSQL("CREATE TABLE IF NOT EXISTS message_edits (message_id TEXT NOT NULL, text TEXT, edited_at INTEGER DEFAULT 0)")
         d.execSQL("CREATE INDEX IF NOT EXISTS idx_message_edits_msg ON message_edits(message_id)")
@@ -862,7 +862,7 @@ object Db {
     /** Contenido original de un mensaje que el remitente eliminó, o null si no se conservó. */
     fun revokedOriginal(id: String): JSONObject? =
         db.rawQuery("SELECT revoked_orig FROM messages WHERE id = ?", arrayOf(id)).use { c ->
-            if (c.moveToFirst() && !c.isNull(0)) runCatching { JSONObject(c.getString(0)) }.getOrNull() else null
+            if (c.moveToFirst() && !c.isNull(0)) logged("Db") { JSONObject(c.getString(0)) }.getOrNull() else null
         }
 
     fun setPoll(id: String, json: String) {
@@ -1037,7 +1037,7 @@ object Db {
 
     // ─── Duplicados LID / teléfono ───────────────────────────────────────────
 
-    private fun lidMap(): JSONObject = runCatching {
+    private fun lidMap(): JSONObject = logged("Db") {
         JSONObject(File(App.dataDir, "lid_phone_map.json").readText())
     }.getOrDefault(JSONObject())
 

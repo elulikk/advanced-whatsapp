@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ai
 
+import com.advancedwhatsapp.app.data.logged
 import com.advancedwhatsapp.app.Prefs
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -48,7 +49,7 @@ object AiService {
         val fallback = fallbackModels(provider)
         val key = Prefs.apiKey(provider)
         if (key.isEmpty()) return fallback
-        return runCatching {
+        return logged("AiService") {
             val found = when (provider) {
                 "Gemini" -> {
                     val data = getJson("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", mapOf("x-goog-api-key" to key))
@@ -92,7 +93,7 @@ object AiService {
 
     private fun execute(req: Request): JSONObject = http.newCall(req).execute().use { res ->
         val text = res.body?.string().orEmpty()
-        val data = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+        val data = runCatching { JSONObject(text) }.getOrDefault(JSONObject())   // esperable: respuesta sin JSON: manda el código HTTP
         if (!res.isSuccessful) {
             val e = data.opt("error")
             val detail = (e as? JSONObject)?.optString("message") ?: e?.toString() ?: text.take(200)

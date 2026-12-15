@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
@@ -57,7 +58,7 @@ class VoiceRecorder {
                 elapsedMs += STEP_MS
                 seconds.value = (elapsedMs / 1000).toInt()
                 recorder?.let { r ->
-                    runCatching {
+                    logged("Voice") {
                         val amp = r.maxAmplitude
                         samples += amp
                         // Raíz para que se vean los tonos bajos; se guardan las últimas LIVE_BARS
@@ -80,7 +81,7 @@ class VoiceRecorder {
         val r = recorder ?: return null
         sampler?.cancel()
         recorder = null
-        val ok = runCatching { r.stop() }.isSuccess
+        val ok = runCatching { r.stop() }.isSuccess   // esperable: grabación demasiado corta
         r.release()
         val f = file ?: return null
         if (!ok || elapsedMs < 1000) {
@@ -94,7 +95,7 @@ class VoiceRecorder {
         val r = recorder ?: return
         sampler?.cancel()
         recorder = null
-        runCatching { r.stop() }
+        runCatching { r.stop() }   // esperable: grabación demasiado corta
         r.release()
         file?.delete()
     }
@@ -166,9 +167,9 @@ object VoicePlayer {
     /** Pasa solo a la nota que sigue en el chat, si es un audio ya bajado (no arranca nada si hay otro cosa en el medio). */
     private fun playNext(afterId: String, scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) {
-            val next = runCatching { AudioQueue.nextAfter(afterId) }.getOrNull() ?: return@launch
+            val next = logged("Voice") { AudioQueue.nextAfter(afterId) }.getOrNull() ?: return@launch
             withContext(Dispatchers.Main) {
-                if (currentId == null) runCatching { toggle(next.id, next.path, scope) }
+                if (currentId == null) logged("Voice") { toggle(next.id, next.path, scope) }
             }
         }
     }
@@ -194,7 +195,7 @@ object VoicePlayer {
     }
 
     private fun applySpeed(p: MediaPlayer) {
-        runCatching { p.playbackParams = p.playbackParams.setSpeed(speed.value) }
+        logged("Voice") { p.playbackParams = p.playbackParams.setSpeed(speed.value) }
     }
 
     private fun startTicker(scope: CoroutineScope) {
@@ -202,7 +203,7 @@ object VoicePlayer {
         ticker = scope.launch {
             while (isActive) {
                 val p = player ?: break
-                runCatching {
+                logged("Voice") {
                     if (p.duration > 0) progress.value = p.currentPosition.toFloat() / p.duration
                     positionMs.value = p.currentPosition
                 }
@@ -213,7 +214,7 @@ object VoicePlayer {
 
     fun release() {
         ticker?.cancel()
-        runCatching { player?.release() }
+        runCatching { player?.release() }   // esperable: el reproductor ya estaba liberado
         player = null
         currentId = null
         playingId.value = null

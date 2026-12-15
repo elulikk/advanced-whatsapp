@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.net.Uri
@@ -101,7 +102,7 @@ fun StatusListScreen(onBack: () -> Unit, onOpenChat: (String) -> Unit = {}) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             AppState.statusEvents.collectLatest {
                 if (contacts != null) delay(300)   // al sincronizar llegan muchos juntos: una sola recarga
-                val fresh = withContext(Dispatchers.IO) { runCatching { Statuses.list() }.getOrNull() }
+                val fresh = withContext(Dispatchers.IO) { logged("StatusScreen") { Statuses.list() }.getOrNull() }
                 contacts = fresh ?: contacts.orEmpty()
             }
         }
@@ -197,7 +198,7 @@ private fun StatusViewer(contacts: List<StatusContact>, startContact: Int, onOpe
     fun save(c: StatusContact, it: StatusItem) {
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
-                runCatching {
+                logged("StatusScreen") {
                     val f = File(Statuses.media(it.id))
                     val who = c.name.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "contacto" }
                     val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", java.util.Locale.getDefault())
@@ -236,7 +237,7 @@ private fun StatusViewer(contacts: List<StatusContact>, startContact: Int, onOpe
             StatusPage(
                 item = item, paused = paused, muted = muted, onProgress = { fraction = it }, onFinished = { next() },
                 onShown = {
-                    if (!item.seen && marked.add(item.id)) thread { runCatching { Statuses.markSeen(item.id) } }
+                    if (!item.seen && marked.add(item.id)) thread { logged("StatusScreen") { Statuses.markSeen(item.id) } }
                 },
             )
         }
@@ -398,7 +399,7 @@ private fun StatusPage(item: StatusItem, paused: Boolean, muted: Boolean, onProg
 private fun Thumbnail(base64: String?) {
     val bitmap = remember(base64) {
         base64?.let {
-            runCatching {
+            logged("StatusScreen") {
                 val bytes = Base64.decode(it, Base64.DEFAULT)
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
             }.getOrNull()
@@ -413,7 +414,7 @@ private fun StatusPlayer(path: String, paused: Boolean, muted: Boolean, onPrepar
     var ratio by remember { mutableStateOf<Float?>(null) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     val mutedNow by rememberUpdatedState(muted)
-    LaunchedEffect(muted, player) { player?.runCatching { setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f) } }
+    LaunchedEffect(muted, player) { player?.runCatching { setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f) } }   // esperable: el reproductor puede estar liberado
     AndroidView(
         modifier = ratio?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize(),
         factory = { c ->
@@ -438,4 +439,4 @@ private fun StatusPlayer(path: String, paused: Boolean, muted: Boolean, onPrepar
 }
 
 private fun parseColor(hex: String?): Color? =
-    hex?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() }
+    hex?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() }   // esperable: color que no se entiende: va el de siempre

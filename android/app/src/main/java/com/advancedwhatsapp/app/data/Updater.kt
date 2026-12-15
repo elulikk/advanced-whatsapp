@@ -180,7 +180,7 @@ object Updater {
 
     /** Pantalla de Android para habilitar «instalar apps desconocidas» de Advanced WhatsApp. */
     fun askInstallPermission() {
-        runCatching {
+        logged("Updater") {
             App.instance.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${App.instance.packageName}"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

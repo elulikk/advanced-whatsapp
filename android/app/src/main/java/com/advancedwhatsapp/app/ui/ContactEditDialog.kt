@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import android.content.Intent
 import android.provider.ContactsContract
 import androidx.compose.foundation.layout.Column
@@ -71,7 +72,7 @@ fun ContactEditDialog(jid: String, onDismiss: () -> Unit) {
                             putExtra(ContactsContract.Intents.Insert.PHONE, "+$phone")
                             if (name.isNotBlank()) putExtra(ContactsContract.Intents.Insert.NAME, name.trim())
                         }
-                        runCatching { context.startActivity(intent) }
+                        logged("ContactEditDialog") { context.startActivity(intent) }
                     }) { Text("Abrir en Contactos del teléfono") }
                 }
             }

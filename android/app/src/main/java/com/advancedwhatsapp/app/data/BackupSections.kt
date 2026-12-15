@@ -231,7 +231,7 @@ object BackupSections {
     }
 
     private fun collectScheduled(): Map<String, Any?> {
-        val items: JSONArray = runCatching { GatewayClient.get("/message-schedule").optJSONArray("items") }.getOrNull() ?: return emptyMap()
+        val items: JSONArray = logged("BackupSections") { GatewayClient.get("/message-schedule").optJSONArray("items") }.getOrNull() ?: return emptyMap()
         val now = System.currentTimeMillis() / 1000
         val out = LinkedHashMap<String, Any?>()
         for (i in 0 until items.length()) {
@@ -256,7 +256,7 @@ object BackupSections {
             if (k in have || at <= now + 30) continue
             val body = JSONObject().put("to", m["to"]).put("text", m["text"]).put("at", at)
             (m["chat_name"] as? String)?.takeIf { it.isNotEmpty() }?.let { body.put("chat_name", it) }
-            if (runCatching { GatewayClient.post("/message-schedule", body) }.isSuccess) done += k
+            if (logged("BackupSections") { GatewayClient.post("/message-schedule", body) }.isSuccess) done += k
         }
         return done
     }

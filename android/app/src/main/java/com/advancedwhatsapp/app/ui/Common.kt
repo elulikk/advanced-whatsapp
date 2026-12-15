@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -189,7 +190,7 @@ fun openFile(c: Context, path: String, name: String? = null) {
         ?: name?.let { Downloads.mimeOf(it) } ?: "*/*"
     if (mime == APK_MIME && Build.VERSION.SDK_INT >= 26 && !c.packageManager.canRequestPackageInstalls()) {
         toast(c, "Para instalar esta app, permití instalar desde Advanced WhatsApp y volvé a tocar el archivo.")
-        runCatching {
+        logged("Common") {
             c.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${c.packageName}")))
         }
         return

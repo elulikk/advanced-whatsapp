@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import android.app.DatePickerDialog
 import android.content.Intent
 import androidx.compose.foundation.clickable
@@ -156,7 +157,7 @@ fun ExportChatFlow(jid: String, chatName: String, onDismiss: () -> Unit) {
                 },
                 confirmButton = {
                     if (res != null) TextButton(onClick = {
-                        runCatching {
+                        logged("ExportUi") {
                             val uri = FileProvider.getUriForFile(c, "${c.packageName}.files", res.file)
                             val send = Intent(Intent.ACTION_SEND).setType(ChatExport.Format.entries.first { f -> res.name.endsWith(f.ext) }.mime)
                                 .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

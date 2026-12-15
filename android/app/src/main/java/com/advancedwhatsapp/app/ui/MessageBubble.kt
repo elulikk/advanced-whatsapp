@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -313,7 +314,7 @@ fun MessageBubble(
 }
 
 private fun contactText(m: Message): String {
-    val first = runCatching { JSONObject(m.mediaRaw ?: "").optJSONArray("contacts")?.optJSONObject(0) }.getOrNull()
+    val first = runCatching { JSONObject(m.mediaRaw ?: "").optJSONArray("contacts")?.optJSONObject(0) }.getOrNull()   // esperable: mensajes viejos sin datos del contacto
     val phone = first?.optString("phone").orEmpty()
     return "👤 ${m.text.ifEmpty { first?.optString("name").orEmpty() }}" + if (phone.isNotEmpty()) "\n+$phone" else ""
 }
@@ -445,7 +446,7 @@ private fun VoiceContent(
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = {
-            if (file != null) runCatching { VoicePlayer.toggle(m.id, file, scope) } else onDownload()
+            if (file != null) logged("MessageBubble") { VoicePlayer.toggle(m.id, file, scope) } else onDownload()
         }) {
             when {
                 busy -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -476,7 +477,7 @@ private val BAR_OUT = C.emberHi
 /** Duración declarada por WhatsApp en el audio recibido; 0 si no se conoce (por ejemplo, los que mandé yo). */
 private fun audioSeconds(m: Message): Int {
     val raw = m.mediaRaw ?: return 0
-    return runCatching {
+    return logged("MessageBubble") {
         JSONObject(raw).optJSONObject("message")?.optJSONObject("audioMessage")?.optInt("seconds") ?: 0
     }.getOrDefault(0)
 }

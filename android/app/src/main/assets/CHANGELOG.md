@@ -2,6 +2,12 @@
 
 Tiniebla Studio — San Martín de los Andes, Argentina
 
+## 0.6.20
+
+- «Compartir › Advanced WhatsApp» desde otras apps: texto, fotos, videos y archivos. Elegís a quién, ves lo que sale y
+  recién ahí se manda.
+- Los errores que antes pasaban en silencio ahora quedan en el registro (Acerca de › Ver registro).
+
 ## 0.6.19
 
 - Lo que escribís y no mandás queda guardado en cada chat (aunque cierres la app) y se ve como «Borrador» en la lista.

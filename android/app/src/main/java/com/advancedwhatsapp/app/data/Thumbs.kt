@@ -71,7 +71,7 @@ object Thumbs {
         val opts = BitmapFactory.Options().apply { inSampleSize = Photos.sampleSize(bounds.outWidth, bounds.outHeight, side) }
         val decoded = BitmapFactory.decodeFile(src.path, opts) ?: return null
         val bmp = shrink(decoded, side)
-        val orientation = runCatching {
+        val orientation = logged("Thumbs") {
             ExifInterface(src.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
         return save(rotate(bmp, orientation), out)
@@ -99,7 +99,7 @@ object Thumbs {
     }
 
     private fun save(bmp: Bitmap, out: File): Bitmap {
-        runCatching {
+        logged("Thumbs") {
             val tmp = File(out.path + ".tmp")
             tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
             if (!tmp.renameTo(out)) tmp.delete()

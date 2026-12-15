@@ -73,7 +73,7 @@ object StickerLibrary {
     // ── Índice ──
     private fun load(): JSONObject {
         cache?.let { return it }
-        val parsed = runCatching { JSONObject(indexFile.readText()) }.getOrNull()
+        val parsed = logged("Stickers") { JSONObject(indexFile.readText()) }.getOrNull()
         val idx = parsed?.takeIf { it.optJSONObject("stickers") != null } ?: JSONObject()
         if (idx.optJSONObject("stickers") == null) idx.put("stickers", JSONObject())
         if (idx.optJSONArray("packs") == null) idx.put("packs", JSONArray())
@@ -92,7 +92,7 @@ object StickerLibrary {
     private fun save(idx: JSONObject) {
         val tmp = File(dir, "index.json.tmp")
         tmp.writeText(idx.toString())
-        runCatching {
+        logged("Stickers") {
             Files.move(tmp.toPath(), indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         }.onFailure {
             Files.move(tmp.toPath(), indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
@@ -115,7 +115,7 @@ object StickerLibrary {
         val out = ArrayList<Sticker>(map.length())
         val keys = map.keys()
         while (keys.hasNext()) {
-            val s = runCatching { toSticker(map.getJSONObject(keys.next())) }.getOrNull() ?: continue
+            val s = logged("Stickers") { toSticker(map.getJSONObject(keys.next())) }.getOrNull() ?: continue
             if (s.file.exists()) out += s
         }
         out
@@ -269,7 +269,7 @@ object StickerLibrary {
         val cr = ctx.contentResolver
         uris.forEachIndexed { i, uri ->
             val name = displayName(cr, uri)
-            runCatching {
+            logged("Stickers") {
                 val low = name.lowercase()
                 cr.openInputStream(uri)?.use { input ->
                     if (low.endsWith(".wastickers") || low.endsWith(".zip")) {
@@ -310,7 +310,7 @@ object StickerLibrary {
         val res = ImportResult()
         val cr = ctx.contentResolver
         val rootId = DocumentsContract.getTreeDocumentId(tree)
-        val rootName = runCatching {
+        val rootName = logged("Stickers") {
             cr.query(DocumentsContract.buildDocumentUriUsingTree(tree, rootId),
                 arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null
@@ -333,7 +333,7 @@ object StickerLibrary {
         }
         walk(rootId, rootName, 0)
         files.forEachIndexed { i, (docId, pack) ->
-            runCatching {
+            logged("Stickers") {
                 cr.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, docId))?.use { input ->
                     val bytes = readLimited(input, MAX_FILE_BYTES)
                     tally(res, if (bytes != null) add(bytes, pack) else null)
@@ -355,11 +355,11 @@ object StickerLibrary {
         val newlyDone = ArrayList<String>()
         rows.forEachIndexed { i, m ->
             var path = m.mediaPath?.takeIf { File(it).exists() }
-            if (path == null && m.mediaRaw != null) path = runCatching { Actions.downloadMedia(m) }.getOrNull()?.takeIf { File(it).exists() }
+            if (path == null && m.mediaRaw != null) path = logged("Stickers") { Actions.downloadMedia(m) }.getOrNull()?.takeIf { File(it).exists() }
             if (path == null) {
                 res.unavailable++
             } else {
-                val bytes = runCatching { File(path).takeIf { it.length() <= MAX_FILE_BYTES }?.readBytes() }.getOrNull()
+                val bytes = logged("Stickers") { File(path).takeIf { it.length() <= MAX_FILE_BYTES }?.readBytes() }.getOrNull()
                 val r = bytes?.let { add(it, CHATS_PACK) }
                 tally(res, r)
                 if (r != null) newlyDone += m.id

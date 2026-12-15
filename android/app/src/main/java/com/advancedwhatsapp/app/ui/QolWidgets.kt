@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -75,7 +76,7 @@ fun LinkCard(text: String) {
     }
     val p = preview ?: return
     val uri = LocalUriHandler.current
-    val open = { runCatching { uri.openUri(url) }; Unit }
+    val open = { logged("QolWidgets") { uri.openUri(url) }; Unit }
     Column(
         Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp)
             .clip(RoundedCornerShape(6.dp)).background(Color(0x33000000)).clickable(onClick = open),

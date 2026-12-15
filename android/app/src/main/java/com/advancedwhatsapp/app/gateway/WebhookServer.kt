@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.gateway
 
+import com.advancedwhatsapp.app.data.logged
 import com.advancedwhatsapp.app.data.AwLog
 import com.advancedwhatsapp.app.App
 import com.advancedwhatsapp.app.AppState
@@ -47,7 +48,7 @@ class WebhookServer {
     }
 
     fun stop() {
-        runCatching { server?.close() }
+        runCatching { server?.close() }   // esperable: cerrar un puerto ya cerrado
         server = null
     }
 
@@ -180,7 +181,7 @@ class WebhookServer {
         val chat = d.str("chat_jid") ?: return
         // Documento de sincronización de la PC: se procesa aparte y nunca se muestra como mensaje
         if (com.advancedwhatsapp.app.data.Sync.isSyncDoc(d)) {
-            pool.execute { runCatching { com.advancedwhatsapp.app.data.Sync.handleIncoming(d) } }
+            pool.execute { logged("WebhookServer") { com.advancedwhatsapp.app.data.Sync.handleIncoming(d) } }
             return
         }
         val sender = d.str("sender_jid") ?: chat

@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,7 +88,7 @@ fun ChatPicker(
 
     LaunchedEffect(query) {
         if (query.isNotBlank()) delay(150)   // al tipear, que no consulte por cada letra
-        chats = withContext(Dispatchers.IO) { runCatching { Db.getChats(query.trim(), limit = 200) }.getOrDefault(emptyList()) }
+        chats = withContext(Dispatchers.IO) { logged("ForwardUi") { Db.getChats(query.trim(), limit = 200) }.getOrDefault(emptyList()) }
     }
     LaunchedEffect(preselect) {
         if (preselect == null) return@LaunchedEffect

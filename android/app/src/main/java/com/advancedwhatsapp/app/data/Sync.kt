@@ -33,7 +33,7 @@ object Sync {
     fun setPassword(p: String) = SecretStore.set(SECRET, p)
 
     private val metaFile: File get() = File(App.dataDir, "sync_meta.json")
-    private fun meta(): JSONObject = runCatching { JSONObject(metaFile.readText()) }.getOrDefault(JSONObject())
+    private fun meta(): JSONObject = logged("Sync") { JSONObject(metaFile.readText()) }.getOrDefault(JSONObject())
     private fun saveMeta(m: JSONObject) {
         val tmp = File(App.dataDir, "sync_meta.json.tmp")
         tmp.writeText(m.toString())
@@ -98,7 +98,7 @@ object Sync {
             m.put("last_digest", dig).put("last_msg_id", res.optString("message_id")).put("sent_at", System.currentTimeMillis() / 1000)
                 .put("sent_files", JSONArray(sentFiles.sorted()))
             saveMeta(m)
-            if (old.isNotEmpty()) runCatching { GatewayClient.post("/delete", JSONObject().put("to", jid).put("message_id", old)) }
+            if (old.isNotEmpty()) logged("Sync") { GatewayClient.post("/delete", JSONObject().put("to", jid).put("message_id", old)) }
             return null
         } catch (e: BackupException) {
             return e.message

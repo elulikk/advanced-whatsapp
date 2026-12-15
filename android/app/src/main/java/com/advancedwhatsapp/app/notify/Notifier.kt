@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.notify
 
+import com.advancedwhatsapp.app.data.logged
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -58,7 +59,7 @@ object Notifier {
     fun transcriptReady(msgId: String) {
         val jid = synchronized(waitingAudio) { waitingAudio.remove(msgId) }
         thread(name = "notify-audio") {
-            runCatching {
+            logged("Notifier") {
                 if (jid != null) message(jid) else Db.getMessage(msgId)?.let { refresh(it.chatJid) }
             }
         }
@@ -66,7 +67,7 @@ object Notifier {
 
     private fun flushAudio(msgId: String) {
         val jid = synchronized(waitingAudio) { waitingAudio.remove(msgId) } ?: return
-        thread(name = "notify-audio") { runCatching { message(jid) } }
+        thread(name = "notify-audio") { logged("Notifier") { message(jid) } }
     }
 
     /** Texto de un mensaje en la notificación: completo, con el tipo de archivo legible y los audios transcriptos enteros. */
@@ -84,7 +85,7 @@ object Notifier {
     private fun member(jid: String?, name: String): Person {
         val key = jid ?: name
         val icon = synchronized(memberIcons) { memberIcons[key] } ?: run {
-            val photo = jid?.let { Db.getChat(it)?.avatarPath }?.let { p -> runCatching { decodeAvatar(p) }.getOrNull() }
+            val photo = jid?.let { Db.getChat(it)?.avatarPath }?.let { p -> logged("Notifier") { decodeAvatar(p) }.getOrNull() }
             Icon.createWithBitmap(photo ?: letterAvatar(name, key)).also { synchronized(memberIcons) { memberIcons[key] = it } }
         }
         return Person.Builder().setName(name).setKey(key).setIcon(icon).build()
@@ -377,12 +378,12 @@ object Notifier {
             // La segunda categoría lo ofrece en el menú de compartir de Android (ver res/xml/shortcuts.xml)
             .setCategories(setOf(ShortcutInfo.SHORTCUT_CATEGORY_CONVERSATION, "com.advancedwhatsapp.app.category.SHARE"))
             .build()
-        runCatching { ctx.getSystemService(ShortcutManager::class.java).pushDynamicShortcut(shortcut) }
+        logged("Notifier") { ctx.getSystemService(ShortcutManager::class.java).pushDynamicShortcut(shortcut) }
     }
 
     /** Foto achicada (la original pesa de más para una notificación) o, si no hay, la inicial del contacto. */
     private fun avatarBitmap(chat: Chat): Bitmap =
-        chat.avatarPath?.let { p -> runCatching { decodeAvatar(p) }.getOrNull() } ?: letterAvatar(chat.name, chat.jid)
+        chat.avatarPath?.let { p -> logged("Notifier") { decodeAvatar(p) }.getOrNull() } ?: letterAvatar(chat.name, chat.jid)
 
     private fun decodeAvatar(path: String): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -445,7 +446,7 @@ object Notifier {
      * actualiza el número de las demás. Va al abrir la app, al leer un chat y al leer desde el teléfono.
      */
     fun sync() {
-        runCatching {
+        logged("Notifier") {
             for (sbn in nm.activeNotifications) {
                 if (sbn.notification.channelId !in MESSAGE_CHANNELS || sbn.id == SUMMARY_ID) continue
                 val jid = sbn.notification.shortcutId ?: continue   // las de aviso de falla no llevan atajo: se dejan
@@ -506,7 +507,7 @@ class NotificationReceiver : BroadcastReceiver() {
                         return@thread
                     }
                 }
-                runCatching { Actions.markRead(jid) }
+                logged("Notifier") { Actions.markRead(jid) }
                 Notifier.cancel(jid)
             } finally {
                 done.finish()
@@ -519,13 +520,13 @@ class NotificationReceiver : BroadcastReceiver() {
         val deadline = System.currentTimeMillis() + REPLY_WAIT_MS
         var started = false
         while (true) {
-            val error = runCatching { Actions.sendText(jid, text) }.exceptionOrNull() ?: return true
+            val error = runCatching { Actions.sendText(jid, text) }.exceptionOrNull() ?: return true   // esperable: se reintenta mientras el gateway arranca
             // No atendió (arrancando) o WhatsApp todavía no conectó (503): en los dos casos el mensaje no salió
             val retry = error is GatewayException && (error.unreachable || error.code == 503)
             if (!retry || System.currentTimeMillis() > deadline) return false
             if (!started) {
                 started = true
-                runCatching { GatewayService.start(context) }
+                logged("Notifier") { GatewayService.start(context) }
             }
             try { Thread.sleep(2_000) } catch (e: InterruptedException) { return false }
         }

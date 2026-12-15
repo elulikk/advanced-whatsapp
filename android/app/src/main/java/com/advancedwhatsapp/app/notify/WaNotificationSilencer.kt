@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.notify
 
+import com.advancedwhatsapp.app.data.logged
 import com.advancedwhatsapp.app.data.AwLog
 import android.app.Notification
 import android.content.ComponentName
@@ -44,7 +45,7 @@ class WaNotificationSilencer : NotificationListenerService() {
 
     private fun sweep() {
         if (!active()) return
-        runCatching { activeNotifications?.filter(::shouldHide)?.forEach(::hide) }
+        logged("WaNotificationSilencer") { activeNotifications?.filter(::shouldHide)?.forEach(::hide) }
     }
 
     /**
@@ -52,7 +53,7 @@ class WaNotificationSilencer : NotificationListenerService() {
      * que queda clavado en la pantalla de bloqueo): a esas se las posterga. Cuando vuelven, pasan otra vez por acá.
      */
     private fun hide(sbn: StatusBarNotification) {
-        runCatching {
+        logged("WaNotificationSilencer") {
             if (sbn.isOngoing) snoozeNotification(sbn.key, SNOOZE_MS) else cancelNotification(sbn.key)
         }.onFailure { AwLog.w(TAG, "No se pudo ocultar: ${it.message}") }
     }
@@ -81,7 +82,7 @@ class WaNotificationSilencer : NotificationListenerService() {
                 .putExtra("android.provider.extra.NOTIFICATION_LISTENER_COMPONENT_NAME", component)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val list = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { ctx.startActivity(direct) }.onFailure { runCatching { ctx.startActivity(list) } }
+            logged("WaNotificationSilencer") { ctx.startActivity(direct) }.onFailure { logged("WaNotificationSilencer") { ctx.startActivity(list) } }
         }
     }
 }

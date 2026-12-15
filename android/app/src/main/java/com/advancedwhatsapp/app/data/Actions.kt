@@ -125,7 +125,7 @@ object Actions {
         com.advancedwhatsapp.app.notify.Notifier.cancel(jid)   // leído: que la notificación (y el globo del ícono) baje
         if (ids.isEmpty() || !Prefs.readReceipts || Prefs.ghostMode || Organization.isSilentRead(jid)) return   // lectura invisible: global, fantasma o por chat
         // Los leídos se reintentan solos en la siguiente apertura si no hay conexión
-        runCatching { GatewayClient.post("/read", JSONObject().put("to", jid).put("messages", JSONArray(ids))) }
+        runCatching { GatewayClient.post("/read", JSONObject().put("to", jid).put("messages", JSONArray(ids))) }   // esperable: sin conexión, los leídos se reintentan al abrir
     }
 
     fun react(m: Message, emoji: String) {
@@ -165,7 +165,7 @@ object Actions {
 
     /** En modo fantasma nunca figura en línea. */
     fun setPresence(available: Boolean) {
-        runCatching { GatewayClient.post("/presence", JSONObject().put("available", available && !Prefs.ghostMode)) }
+        runCatching { GatewayClient.post("/presence", JSONObject().put("available", available && !Prefs.ghostMode)) }   // esperable: el gateway puede estar arrancando
     }
 
     fun chatPresence(jid: String, subscribe: Boolean = false, state: String? = null) {
@@ -173,7 +173,7 @@ object Actions {
         if (st == null && !subscribe) return
         val body = JSONObject().put("to", jid).put("subscribe", subscribe)
         if (st != null) body.put("state", st)
-        runCatching { GatewayClient.post("/chat-presence", body) }
+        runCatching { GatewayClient.post("/chat-presence", body) }   // esperable: el gateway puede estar arrancando
     }
 
     fun requestPairingCode(phone: String): String =

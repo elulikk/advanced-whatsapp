@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
@@ -147,7 +148,7 @@ private fun QrTab(dataUrl: String?) {
         Text("Usá esta opción si tu WhatsApp está en otro celular: escaneá el código con ese celular.", color = C.text2)
         val bitmap = remember(dataUrl) {
             dataUrl?.substringAfter("base64,", "")?.takeIf { it.isNotEmpty() }?.let { b64 ->
-                runCatching {
+                logged("LinkScreen") {
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                 }.getOrNull()

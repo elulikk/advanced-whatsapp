@@ -32,7 +32,7 @@ object MediaCleanup {
     data class Result(val files: Int, val bytes: Long, val errors: Int)
 
     fun isProtected(path: String, mediaDir: File = App.mediaDir): Boolean {
-        val rel = runCatching { File(path).canonicalFile.relativeTo(mediaDir.canonicalFile).path }.getOrNull() ?: return true
+        val rel = runCatching { File(path).canonicalFile.relativeTo(mediaDir.canonicalFile).path }.getOrNull() ?: return true   // esperable: un archivo fuera de la carpeta no tiene ruta relativa
         if (rel.startsWith("..")) return true            // fuera de la carpeta de multimedia: no es nuestro para borrar
         return rel.substringBefore(File.separatorChar) in PROTECTED
     }

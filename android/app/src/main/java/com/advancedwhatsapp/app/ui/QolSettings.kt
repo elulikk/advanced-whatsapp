@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,7 +63,7 @@ fun QolSettingsSection() {
         Prefs.mediaAutoGb = if (on) gbValue().toFloat() else 0f
     }
     fun refresh() {
-        scope.launch { usage = withContext(Dispatchers.IO) { runCatching { MediaCleanup.usage() }.getOrNull() } }
+        scope.launch { usage = withContext(Dispatchers.IO) { logged("QolSettings") { MediaCleanup.usage() }.getOrNull() } }
     }
     LaunchedEffect(Unit) { refresh() }
 

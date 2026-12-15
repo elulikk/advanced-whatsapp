@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.widget
 
+import com.advancedwhatsapp.app.data.logged
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -54,7 +55,7 @@ class UnreadWidget : AppWidgetProvider() {
 
         /** Avisa a los widgets puestos que cambió la lista. Barato: no hace nada si no hay ninguno. */
         fun refresh(ctx: Context) {
-            runCatching {
+            logged("UnreadWidget") {
                 val manager = AppWidgetManager.getInstance(ctx)
                 val ids = manager.getAppWidgetIds(ComponentName(ctx, UnreadWidget::class.java))
                 if (ids.isNotEmpty()) manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
@@ -81,7 +82,7 @@ class UnreadWidgetService : RemoteViewsService() {
         private var rows: List<UnreadWidget.Row> = emptyList()
 
         override fun onCreate() = Unit
-        override fun onDataSetChanged() { rows = runCatching { UnreadWidget.rows() }.getOrDefault(emptyList()) }
+        override fun onDataSetChanged() { rows = logged("UnreadWidget") { UnreadWidget.rows() }.getOrDefault(emptyList()) }
         override fun onDestroy() { rows = emptyList() }
         override fun getCount(): Int = rows.size
         override fun getViewAt(position: Int): RemoteViews? {

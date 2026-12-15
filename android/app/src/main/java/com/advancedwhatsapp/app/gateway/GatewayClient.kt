@@ -38,7 +38,7 @@ object GatewayClient {
         try {
             client.newCall(req).execute().use { res ->
                 val text = res.body?.string().orEmpty()
-                val data = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+                val data = runCatching { JSONObject(text) }.getOrDefault(JSONObject())   // esperable: respuesta sin JSON: manda el código HTTP
                 if (!res.isSuccessful) {
                     throw GatewayException(data.optString("error").ifEmpty { "Error ${res.code} del gateway" }, res.code)
                 }

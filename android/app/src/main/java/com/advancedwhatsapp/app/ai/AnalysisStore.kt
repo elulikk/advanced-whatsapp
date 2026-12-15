@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ai
 
+import com.advancedwhatsapp.app.data.logged
 import com.advancedwhatsapp.app.App
 import com.advancedwhatsapp.app.Prefs
 import org.json.JSONArray
@@ -22,9 +23,9 @@ object AnalysisStore {
     private fun dir(jid: String) = File(App.analysisDir, safe(jid)).apply { mkdirs() }
     private fun stamp() = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
 
-    fun loadNotes(jid: String) = runCatching { File(dir(jid), "notas.txt").readText() }.getOrDefault("")
+    fun loadNotes(jid: String) = logged("AnalysisStore") { File(dir(jid), "notas.txt").readText() }.getOrDefault("")
     fun saveNotes(jid: String, text: String) = File(dir(jid), "notas.txt").writeText(text)
-    fun loadHistory(jid: String) = runCatching { File(dir(jid), "historial.txt").readText() }.getOrDefault("")
+    fun loadHistory(jid: String) = logged("AnalysisStore") { File(dir(jid), "historial.txt").readText() }.getOrDefault("")
 
     private fun appendHistory(jid: String, title: String, body: String) =
         File(dir(jid), "historial.txt").appendText("\n===== $title =====\n${body.trim()}\n")
@@ -50,7 +51,7 @@ object AnalysisStore {
         appendHistory(jid, "${stamp()} · Pregunta (${FOCUSES[focus]})", "P: $question\n\nR: $answer")
 
     fun loadAnalysis(jid: String, focus: String): SavedAnalysis? {
-        val raw = runCatching { File(dir(jid), "ultimo_$focus.txt").readText() }.getOrNull() ?: return null
+        val raw = logged("AnalysisStore") { File(dir(jid), "ultimo_$focus.txt").readText() }.getOrNull() ?: return null
         val i = raw.indexOf("$SEP\n")
         if (i < 0) return SavedAnalysis(raw.trim(), "", "short", "", "")
         val meta = raw.substring(0, i).lines().filter { ": " in it }.associate { it.substringBefore(": ") to it.substringAfter(": ") }
@@ -84,7 +85,7 @@ object AnalysisStore {
         if (t.isNotEmpty() && t !in loadSearches()) setCustomList("searches", customList("searches") + t)
     }
 
-    private fun customList(k: String): List<String> = runCatching {
+    private fun customList(k: String): List<String> = logged("AnalysisStore") {
         val a = JSONArray(Prefs.getString(k, "[]"))
         List(a.length()) { a.getString(it) }
     }.getOrDefault(emptyList())

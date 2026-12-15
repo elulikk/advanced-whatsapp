@@ -1,11 +1,14 @@
 package com.advancedwhatsapp.app.data
 
 import android.util.Log
+import org.json.JSONException
 import java.io.File
+import java.io.FileNotFoundException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 
 /**
@@ -77,6 +80,17 @@ object AwLog {
         writer.execute { append(dir, day, line) }
     }
 
+    /** Lo que atrapó [logged]. Una cancelación o un archivo que todavía no existe no son errores. */
+    fun failure(where: String, error: Throwable) {
+        if (root == null || error is CancellationException || error is FileNotFoundException) return
+        if (error is JSONException) {
+            // Su mensaje trae el texto que se estaba leyendo (puede ser de un chat): solo va dónde pasó
+            w(where, "JSON inválido\n" + error.stackTrace.take(8).joinToString("\n") { "\tat $it" })
+        } else {
+            w(where, "Falló: ${error.javaClass.simpleName}", error)
+        }
+    }
+
     /** Un error que tumba la app: se escribe en el momento, porque el proceso se muere enseguida. */
     fun crash(tag: String, error: Throwable) {
         Log.e(tag, "La app se cerró por un error", error)
@@ -108,7 +122,7 @@ object AwLog {
     private fun dayOf(f: File): LocalDate? {
         val m = DAY_FILE.find(f.path.replace('\\', '/')) ?: return null
         val (year, month, day) = m.destructured
-        return runCatching { LocalDate.of(year.toInt(), month.toInt(), day.toInt()) }.getOrNull()
+        return runCatching { LocalDate.of(year.toInt(), month.toInt(), day.toInt()) }.getOrNull()   // esperable: nombre de archivo ajeno en la carpeta del registro
     }
 
     /** Días que tienen registro, del más nuevo al más viejo. */
@@ -147,3 +161,10 @@ object AwLog {
         }
     }
 }
+
+/**
+ * runCatching que deja rastro: el error queda en el registro en vez de perderse. Donde el fallo es esperable y
+ * frecuente se usa runCatching con un comentario «esperable:» (NoSwallowedErrorsTest lo exige).
+ */
+inline fun <T> logged(where: String, block: () -> T): Result<T> =
+    runCatching(block).onFailure { AwLog.failure(where, it) }   // esperable: acá es donde se anota

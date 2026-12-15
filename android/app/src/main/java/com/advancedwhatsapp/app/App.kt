@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app
 
+import com.advancedwhatsapp.app.data.logged
 import com.advancedwhatsapp.app.data.AwLog
 import android.app.Application
 import android.app.Notification
@@ -19,7 +20,7 @@ class App : Application() {
             Db.init(this)
             createChannels()
             // Recordatorios creados desde fechas detectadas: las alarmas se pierden al reiniciar el teléfono
-            kotlin.concurrent.thread { runCatching { com.advancedwhatsapp.app.data.Reminders.rescheduleAll() } }
+            kotlin.concurrent.thread { logged("App") { com.advancedwhatsapp.app.data.Reminders.rescheduleAll() } }
             startUpdateChecks()
         }
     }
@@ -47,9 +48,9 @@ class App : Application() {
     /** Busca versiones nuevas con demora (no frena el arranque) y cada 3 h mientras el proceso viva. */
     private fun startUpdateChecks() {
         kotlin.concurrent.thread(isDaemon = true, name = "update-check") {
-            runCatching { Thread.sleep(30_000) }
+            runCatching { Thread.sleep(30_000) }   // esperable: interrumpir la espera no es un error
             while (true) {
-                runCatching { com.advancedwhatsapp.app.data.Updater.autoCheck() }
+                logged("App") { com.advancedwhatsapp.app.data.Updater.autoCheck() }
                 try { Thread.sleep(com.advancedwhatsapp.app.data.Updater.CHECK_INTERVAL_MS) } catch (e: InterruptedException) { return@thread }
             }
         }

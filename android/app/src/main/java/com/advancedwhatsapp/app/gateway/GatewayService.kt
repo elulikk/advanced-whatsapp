@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.gateway
 
+import com.advancedwhatsapp.app.data.logged
 import com.advancedwhatsapp.app.data.AwLog
 import android.app.Notification
 import android.app.NotificationManager
@@ -59,7 +60,7 @@ class GatewayService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
         // Al iniciar: el globo del ícono se recalcula desde lo realmente sin leer
-        scope.launch { runCatching { Db.recomputeUnread(); Notifier.sync() } }
+        scope.launch { logged("GatewayService") { Db.recomputeUnread(); Notifier.sync() } }
         runCatching { webhook.start() }.onFailure { AwLog.e(TAG, "No se pudo abrir el webhook", it) }
         bindNode()
         applyWakeLock()
@@ -70,9 +71,9 @@ class GatewayService : Service() {
         // Mantenimiento: limpieza automática de multimedia (si está activada) y poda de miniaturas y previews viejos
         scope.launch {
             delay(60_000)
-            runCatching { MediaCleanup.runAutoIfDue() }
-            runCatching { Thumbs.prune() }
-            runCatching { LinkPreviews.prune() }
+            logged("GatewayService") { MediaCleanup.runAutoIfDue() }
+            logged("GatewayService") { Thumbs.prune() }
+            logged("GatewayService") { LinkPreviews.prune() }
         }
         scope.launch {
             AppState.connection.collectLatest { c ->
@@ -92,7 +93,7 @@ class GatewayService : Service() {
     override fun onDestroy() {
         scope.cancel()
         webhook.stop()
-        if (bound) runCatching { unbindService(connection) }
+        if (bound) runCatching { unbindService(connection) }   // esperable: el servicio ya se había desvinculado
         wakeLock?.takeIf { it.isHeld }?.release()
         super.onDestroy()
     }
@@ -123,7 +124,7 @@ class GatewayService : Service() {
             try {
                 val st = GatewayClient.get("/status")
                 failures = 0
-                val qr = if (st.optBoolean("has_qr")) runCatching { GatewayClient.get("/qr") }.getOrNull() else null
+                val qr = if (st.optBoolean("has_qr")) logged("GatewayService") { GatewayClient.get("/qr") }.getOrNull() else null
                 st.put("qr_data_url", qr?.optString("qr_data_url"))
                 AppState.updateConnection(st)
             } catch (e: Exception) {
@@ -143,14 +144,14 @@ class GatewayService : Service() {
     private suspend fun backgroundTasks() {
         delay(45_000)
         while (true) {
-            runCatching { com.advancedwhatsapp.app.data.Sync.tick() }
-            runCatching { com.advancedwhatsapp.app.data.Backup.autoTick() }
+            logged("GatewayService") { com.advancedwhatsapp.app.data.Sync.tick() }
+            logged("GatewayService") { com.advancedwhatsapp.app.data.Backup.autoTick() }
             delay(60_000)
         }
     }
 
     private fun killNode() {
-        val pid = runCatching { File(App.dataDir, NodeService.PID_FILE).readText().trim().toInt() }.getOrNull() ?: return
+        val pid = logged("GatewayService") { File(App.dataDir, NodeService.PID_FILE).readText().trim().toInt() }.getOrNull() ?: return
         AwLog.w(TAG, "El gateway no responde; se reinicia el proceso $pid.")
         Process.killProcess(pid)
     }

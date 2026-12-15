@@ -61,7 +61,7 @@ object LinkPreviews {
         }
     }
 
-    private fun fetch(url: String): LinkPreview? = runCatching {
+    private fun fetch(url: String): LinkPreview? = runCatching {   // esperable: páginas caídas o sin vista previa
         val req = Request.Builder()
             .url("http://127.0.0.1:${App.GATEWAY_PORT}/link-preview?url=${URLEncoder.encode(url, "UTF-8")}")
             .header("X-AdvancedWhatsapp-Token", Prefs.token).build()
@@ -80,14 +80,14 @@ object LinkPreviews {
         val key = hash(url)
         var imagePath: String? = null
         if (imageB64 != null) {
-            runCatching {
+            logged("LinkPreviews") {
                 val img = File(dir, "$key.img")
                 img.writeBytes(Base64.decode(imageB64, Base64.DEFAULT))
                 imagePath = img.path
             }
         }
         val p = LinkPreview(url, title.trim(), description.trim(), imagePath)
-        runCatching {
+        logged("LinkPreviews") {
             File(dir, "$key.json").writeText(
                 JSONObject().put("title", p.title).put("description", p.description).put("image", p.imagePath ?: "").toString()
             )
@@ -97,7 +97,7 @@ object LinkPreviews {
         return p
     }
 
-    private fun readDisk(url: String): LinkPreview? = runCatching {
+    private fun readDisk(url: String): LinkPreview? = logged("LinkPreviews") {
         val f = File(dir, hash(url) + ".json")
         if (!f.exists()) return null
         val d = JSONObject(f.readText())
@@ -109,7 +109,7 @@ object LinkPreviews {
     fun storeEvent(d: JSONObject) {
         val lp = d.optJSONObject("link_preview") ?: return
         val url = firstUrl(d.optString("text")) ?: lp.optString("url").ifEmpty { return }
-        runCatching { save(url, lp.optString("title"), lp.optString("description"), lp.optString("image_b64").ifEmpty { null }) }
+        logged("LinkPreviews") { save(url, lp.optString("title"), lp.optString("description"), lp.optString("image_b64").ifEmpty { null }) }
     }
 
     /** Borra los previews guardados hace más de `days` días. */

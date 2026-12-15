@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -83,7 +84,7 @@ fun MissedBanner(jid: String, chatName: String, isGroup: Boolean, unread: Int) {
         error = ""
         scope.launch(Dispatchers.IO) {
             val (p, model) = SmartFeatures.chooseAi()
-            val res = runCatching { SmartFeatures.summarizeMissed(jid, chatName, isGroup, unread, p, model) }
+            val res = logged("AiExtras") { SmartFeatures.summarizeMissed(jid, chatName, isGroup, unread, p, model) }
                 .getOrElse { "" to "Error: ${it.message}" }
             withContext(Dispatchers.Main) {
                 busy = false
@@ -149,7 +150,7 @@ fun AiExtraBar(jid: String, chatName: String, messages: List<Message>, draft: St
         scope.launch(Dispatchers.IO) {
             val (p, model) = SmartFeatures.chooseAi()
             val profile = if (Prefs.useProfileInReplies) AnalysisStore.replyProfile(jid) else ""
-            val res = runCatching { SmartFeatures.quickReplies(jid, msgs, chatName, p, model, profile, force) }
+            val res = logged("AiExtras") { SmartFeatures.quickReplies(jid, msgs, chatName, p, model, profile, force) }
                 .getOrElse { emptyList<String>() to "Error: ${it.message}" }
             withContext(Dispatchers.Main) {
                 replies = res.first
@@ -200,7 +201,7 @@ fun AiExtraBar(jid: String, chatName: String, messages: List<Message>, draft: St
                             val text = draft
                             scope.launch(Dispatchers.IO) {
                                 val (p, model) = SmartFeatures.chooseAi()
-                                val res = runCatching { SmartFeatures.translate(text, lang, p, model) }.getOrElse { "" to "Error: ${it.message}" }
+                                val res = logged("AiExtras") { SmartFeatures.translate(text, lang, p, model) }.getOrElse { "" to "Error: ${it.message}" }
                                 withContext(Dispatchers.Main) {
                                     translating = false
                                     if (res.second.isEmpty()) onUseText(res.first) else onError(res.second)
@@ -285,7 +286,7 @@ fun AiSearchDialog(initial: String, onDismiss: () -> Unit, onOpen: (String) -> U
         hits = emptyList()
         status = if (SmartFeatures.aiAvailable()) "Buscando…" else "No hay clave de IA: se busca solo por palabras."
         scope.launch(Dispatchers.IO) {
-            val res = runCatching {
+            val res = logged("AiExtras") {
                 val (p, model) = SmartFeatures.chooseAi()
                 val (msgs, note) = SmartFeatures.semanticSearch(q, p, model)
                 msgs.map { Hit(it, Db.getChat(it.chatJid)?.name.orEmpty()) } to note

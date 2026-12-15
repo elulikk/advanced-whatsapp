@@ -150,7 +150,7 @@ main{max-width:860px;margin:0 auto;padding:12px 12px 40px}
 
     private fun pollText(m: Message): String? {
         val raw = m.pollJson ?: return null
-        return runCatching {
+        return logged("ChatExport") {
             val j = JSONObject(raw)
             val opts = j.optJSONArray("options") ?: return null
             val parts = (0 until opts.length()).map { i ->
@@ -224,7 +224,7 @@ main{max-width:860px;margin:0 auto;padding:12px 12px 40px}
             }
             if (o.format == Format.HTML) w!!.write(HTML_FOOT)
         } catch (e: Throwable) {
-            runCatching { w?.close() }
+            runCatching { w?.close() }   // esperable: cerrar algo que ya falló
             pdf?.abort()
             out.delete()
             throw e
@@ -242,7 +242,7 @@ main{max-width:860px;margin:0 auto;padding:12px 12px 40px}
         if (!o.includeMedia || m.mediaType !in MEDIA_LABEL) return null
         m.mediaPath?.takeIf { File(it).exists() }?.let { return it }
         if (o.downloadMissing && m.mediaRaw != null) {
-            runCatching { Actions.downloadMedia(m) }.getOrNull()?.takeIf { File(it).exists() }?.let { return it }
+            logged("ChatExport") { Actions.downloadMedia(m) }.getOrNull()?.takeIf { File(it).exists() }?.let { return it }
         }
         return null
     }
@@ -251,7 +251,7 @@ main{max-width:860px;margin:0 auto;padding:12px 12px 40px}
         if (path == null || kind !in listOf("image", "sticker")) return null
         val f = File(path)
         if (f.length() > EMBED_MAX_BYTES) return null
-        return runCatching {
+        return logged("ChatExport") {
             val mime = Downloads.mimeOf(f.name).takeIf { it.startsWith("image/") } ?: "image/jpeg"
             "data:$mime;base64," + Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)
         }.getOrNull()
@@ -344,7 +344,7 @@ main{max-width:860px;margin:0 auto;padding:12px 12px 40px}
             }
         }
 
-        private fun loadThumb(path: String, target: Int): android.graphics.Bitmap? = runCatching {
+        private fun loadThumb(path: String, target: Int): android.graphics.Bitmap? = logged("ChatExport") {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(path, bounds)
             if (bounds.outWidth <= 0) return null
@@ -362,7 +362,7 @@ main{max-width:860px;margin:0 auto;padding:12px 12px 40px}
         }
 
         fun abort() {
-            runCatching { doc.close() }
+            runCatching { doc.close() }   // esperable: cerrar algo que ya falló
         }
     }
 }

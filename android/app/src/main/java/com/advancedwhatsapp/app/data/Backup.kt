@@ -292,7 +292,7 @@ object Backup {
 
     private val opaqueFile: File get() = File(App.dataDir, "sync_opaque.json")
 
-    private fun loadOpaque(): JSONObject = runCatching { JSONObject(opaqueFile.readText()) }.getOrDefault(JSONObject())
+    private fun loadOpaque(): JSONObject = logged("Backup") { JSONObject(opaqueFile.readText()) }.getOrDefault(JSONObject())
 
     private fun saveOpaque(o: JSONObject) {
         val tmp = File(App.dataDir, "sync_opaque.json.tmp")
@@ -340,7 +340,7 @@ object Backup {
         return UUID.randomUUID().toString().replace("-", "").also { Prefs.putString("device_id", it) }
     }
 
-    private fun appVersion(): String = runCatching {
+    private fun appVersion(): String = logged("Backup") {
         App.instance.packageManager.getPackageInfo(App.instance.packageName, 0).versionName
     }.getOrNull().orEmpty()
 
@@ -446,7 +446,7 @@ object Backup {
                 if (!entry.startsWith(prefix) || entry.endsWith("/")) continue
                 val rest = entry.removePrefix(prefix)
                 if (rest.contains('/') || rest.contains('\\') || rest.startsWith(".")) continue
-                runCatching { imp(rest, readEntry(zf, entry, 8L * 1024 * 1024)) }
+                logged("Backup") { imp(rest, readEntry(zf, entry, 8L * 1024 * 1024)) }
             }
         }
         // 2) secciones conocidas, en orden
@@ -470,7 +470,7 @@ object Backup {
             if (name in known || !Regex("^[A-Za-z0-9_\\-]+$").matches(name)) continue
             val syncFlag = manifest.optJSONObject("sections")?.optJSONObject(name)?.optBoolean("sync") == true
             if (onlySync && !syncFlag) continue
-            report[name] = runCatching {
+            report[name] = logged("Backup") {
                 mergeOpaque(name, itemsFromJson(JSONObject(readEntry(zf, entry).toString(Charsets.UTF_8))), syncFlag, force)
             }.getOrDefault(ApplyReport(0, 0))
         }
@@ -592,7 +592,7 @@ object Backup {
                 d.endTransaction()
             }
         } finally {
-            runCatching { d.execSQL("DETACH DATABASE bk") }
+            logged("Backup") { d.execSQL("DETACH DATABASE bk") }
         }
         Db.refreshAfterMerge(touched)
         return stats
@@ -670,7 +670,7 @@ object Backup {
             arrayOf("$AUTO_PREFIX%$EXT", "$AUTO_FOLDER%"), "${MediaStore.Downloads.DATE_ADDED} DESC, ${MediaStore.Downloads._ID} DESC",
         )?.use { while (it.moveToNext()) ids += it.getLong(0) }
         for (id in ids.drop(maxOf(1, keep))) {
-            runCatching { cr.delete(android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id), null, null) }
+            logged("Backup") { cr.delete(android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id), null, null) }
         }
     }
 }

@@ -29,7 +29,7 @@ object Reminders {
     private val file get() = File(App.dataDir, "recordatorios.json")
     private val lock = Any()
 
-    private fun load(): List<Reminder> = runCatching {
+    private fun load(): List<Reminder> = logged("Reminders") {
         val a = JSONArray(file.readText())
         List(a.length()) { i ->
             val o = a.getJSONObject(i)

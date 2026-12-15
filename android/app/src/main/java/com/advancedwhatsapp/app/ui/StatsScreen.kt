@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,7 +63,7 @@ private fun StatsContent(onBack: () -> Unit) {
     LaunchedEffect(period) {
         report = null
         error = null
-        runCatching { withContext(Dispatchers.IO) { Stats.report(period) } }
+        logged("StatsScreen") { withContext(Dispatchers.IO) { Stats.report(period) } }
             .onSuccess { report = it }
             .onFailure { error = it.message ?: "No se pudieron calcular las estadísticas." }
     }

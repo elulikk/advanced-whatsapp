@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -157,7 +158,7 @@ private fun EmojiTab(onEmoji: (String) -> Unit) {
                         recents = (listOf(e) + recents.filter { it != e }).take(32)
                         onEmoji(e)
                         // Se guarda en segundo plano: tocar emojis seguidos no espera al disco
-                        Thread { runCatching { StickerLibrary.addRecentEmoji(e) } }.start()
+                        Thread { logged("EmojiPanel") { StickerLibrary.addRecentEmoji(e) } }.start()
                     }.padding(vertical = 6.dp),
                 )
             }
@@ -201,7 +202,7 @@ private fun StickerTab(onSticker: (Sticker) -> Unit, onMessage: (String) -> Unit
         importing = true
         status = "Importando…"
         scope.launch(Dispatchers.IO) {
-            val r = runCatching {
+            val r = logged("EmojiPanel") {
                 job { done, all -> if (done == all || done % 5 == 0) status = "Importando… $done de $all" }
             }
             withContext(Dispatchers.Main) {

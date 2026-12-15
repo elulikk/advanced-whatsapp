@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
@@ -192,7 +193,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
     // IA extra: traducciones por mensaje («…» mientras se traduce), fecha detectada a confirmar y sin leer al abrir el chat
     val translations = remember { mutableStateMapOf<String, String>() }
     var reminderFor by remember { mutableStateOf<Pair<Message, SmartFeatures.Detected>?>(null) }
-    val missedUnread = remember(jid) { runCatching { Db.getChat(jid)?.unread ?: 0 }.getOrDefault(0) }   // antes de marcarlo leído
+    val missedUnread = remember(jid) { logged("ChatScreen") { Db.getChat(jid)?.unread ?: 0 }.getOrDefault(0) }   // antes de marcarlo leído
     var transcribing by remember { mutableStateOf(false) }
     var clipHasImage by remember { mutableStateOf(false) }
     var clipDismissed by remember { mutableStateOf(0L) }
@@ -238,7 +239,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
         translations[m.id] = "…"
         scope.launch(Dispatchers.IO) {
             val (p, model) = SmartFeatures.chooseAi()
-            val res = runCatching { SmartFeatures.translate(SmartFeatures.text(m), SmartFeatures.translateLang, p, model) }
+            val res = logged("ChatScreen") { SmartFeatures.translate(SmartFeatures.text(m), SmartFeatures.translateLang, p, model) }
                 .getOrElse { "" to "Error: ${it.message}" }
             withContext(Dispatchers.Main) {
                 translations[m.id] = if (res.second.isEmpty()) res.first else "Error: ${res.second.removePrefix("Error:").trim()}"
@@ -367,7 +368,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
     LaunchedEffect(jid, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             AppState.scheduledEvents.collectLatest {
-                withContext(Dispatchers.IO) { runCatching { Scheduled.pendingCount(jid) }.getOrNull() }?.let { scheduledCount = it }
+                withContext(Dispatchers.IO) { logged("ChatScreen") { Scheduled.pendingCount(jid) }.getOrNull() }?.let { scheduledCount = it }
             }
         }
     }
@@ -430,7 +431,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
     DisposableEffect(owner) {
         val cm = ContextCompat.getSystemService(context, ClipboardManager::class.java)
         fun check() {
-            val d = runCatching { cm?.primaryClipDescription }.getOrNull()
+            val d = runCatching { cm?.primaryClipDescription }.getOrNull()   // esperable: Android niega el portapapeles sin foco
             clipHasImage = d != null && d.hasMimeType("image/*") && d.timestamp != clipDismissed
         }
         check()
@@ -479,7 +480,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
 
     fun dismissClipImage() {
         val cm = ContextCompat.getSystemService(context, ClipboardManager::class.java)
-        clipDismissed = runCatching { cm?.primaryClipDescription?.timestamp }.getOrNull() ?: 0L
+        clipDismissed = runCatching { cm?.primaryClipDescription?.timestamp }.getOrNull() ?: 0L   // esperable: Android niega el portapapeles sin foco
         clipHasImage = false
     }
 
@@ -504,7 +505,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
     /** Pega la imagen del portapapeles: abre la misma vista previa que una foto recién sacada. */
     fun pasteClipImage() {
         val cm = ContextCompat.getSystemService(context, ClipboardManager::class.java)
-        val uri = runCatching { cm?.primaryClip?.getItemAt(0)?.uri }.getOrNull()
+        val uri = runCatching { cm?.primaryClip?.getItemAt(0)?.uri }.getOrNull()   // esperable: Android niega el portapapeles sin foco
         dismissClipImage()
         pasteImageUri(uri)
     }
@@ -724,7 +725,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
                             onAutoDownload = { AutoDownload.request(m) },
                             onSaveSticker = {
                                 scope.launch(Dispatchers.IO) {
-                                    val r = runCatching { StickerLibrary.addFromMessage(m) }.getOrNull()
+                                    val r = logged("ChatScreen") { StickerLibrary.addFromMessage(m) }.getOrNull()
                                     snackbar.showSnackbar(
                                         when {
                                             r == null -> "No se pudo agregar el sticker."
@@ -910,7 +911,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
         ForwardDialog(fm, onDismiss = { forwarding = null }, onSend = { targets ->
             forwarding = null
             withBusy(fm.id) {
-                val failed = targets.filter { to -> runCatching { Actions.forward(to, fm) }.isFailure }
+                val failed = targets.filter { to -> logged("ChatScreen") { Actions.forward(to, fm) }.isFailure }
                 val ok = targets.size - failed.size
                 snackbar.showSnackbar(
                     when {

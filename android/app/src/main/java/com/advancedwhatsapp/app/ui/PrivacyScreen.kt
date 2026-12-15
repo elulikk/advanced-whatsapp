@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -84,7 +85,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
 
     fun loadAccount(note: String = "") {
         scope.launch {
-            val res = withContext(Dispatchers.IO) { runCatching { GatewayClient.get("/privacy") } }
+            val res = withContext(Dispatchers.IO) { logged("PrivacyScreen") { GatewayClient.get("/privacy") } }
             account = res.getOrNull()
             accountNote = if (res.isSuccess) note else note.ifEmpty { "Conectá WhatsApp para ver y cambiar estos ajustes." }
         }
@@ -93,7 +94,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
     fun saveAccount(field: String, value: String) {
         accountNote = "Guardando en WhatsApp…"
         scope.launch {
-            val res = withContext(Dispatchers.IO) { runCatching { GatewayClient.post("/privacy", JSONObject().put(field, value)) } }
+            val res = withContext(Dispatchers.IO) { logged("PrivacyScreen") { GatewayClient.post("/privacy", JSONObject().put(field, value)) } }
             // Se relee siempre: WhatsApp devuelve el valor real (si falló, vuelve a lo que había)
             loadAccount(res.exceptionOrNull()?.let { "No se pudo cambiar: ${it.message}" } ?: "Guardado.")
         }
@@ -110,7 +111,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
 
     fun saveGateway(body: JSONObject, okNote: String) {
         scope.launch {
-            val res = withContext(Dispatchers.IO) { runCatching { GatewayClient.post("/gateway-prefs", body) } }
+            val res = withContext(Dispatchers.IO) { logged("PrivacyScreen") { GatewayClient.post("/gateway-prefs", body) } }
             res.getOrNull()?.let { applyGateway(it) }
             callNote = res.exceptionOrNull()?.let { "No se pudo guardar: ${it.message}" } ?: okNote
         }
@@ -118,7 +119,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         loadAccount()
-        withContext(Dispatchers.IO) { runCatching { GatewayClient.get("/gateway-prefs") } }
+        withContext(Dispatchers.IO) { logged("PrivacyScreen") { GatewayClient.get("/gateway-prefs") } }
             .onSuccess { applyGateway(it) }
             .onFailure { callNote = "El servicio de WhatsApp no responde: probá de nuevo en unos segundos." }
     }

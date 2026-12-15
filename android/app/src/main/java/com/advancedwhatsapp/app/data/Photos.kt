@@ -27,7 +27,7 @@ object Photos {
      */
     fun prepare(file: File) {
         val bitmap = decode(file, MAX_SIDE) ?: throw GatewayException("La cámara no entregó una foto válida.")
-        val straight = applyOrientation(bitmap, runCatching {
+        val straight = applyOrientation(bitmap, logged("Photos") {
             ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL))
         val tmp = File(file.path + ".tmp")
@@ -39,7 +39,7 @@ object Photos {
     }
 
     /** WhatsApp la muestra mientras se baja la foto. En el celular Baileys no tiene con qué generarla. */
-    fun thumbnailBase64(file: File): String? = runCatching {
+    fun thumbnailBase64(file: File): String? = logged("Photos") {
         val bitmap = decode(file, THUMB_SIDE) ?: return null
         val out = ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.JPEG, THUMB_QUALITY, out)

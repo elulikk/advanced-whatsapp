@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import com.advancedwhatsapp.app.data.Thumbs
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.produceState
@@ -312,7 +313,7 @@ private fun GalleryTab(jid: String, kind: String) {
         if (local != null) { show(local); return }
         toast(c, "Descargando…")
         scope.launch {
-            runCatching { withContext(Dispatchers.IO) { Actions.downloadMedia(m) } }
+            logged("OrganizationUi") { withContext(Dispatchers.IO) { Actions.downloadMedia(m) } }
                 .onSuccess { paths[m.id] = it; show(it) }
                 .onFailure { toast(c, it.message ?: "No se pudo descargar el archivo.") }
         }
@@ -335,7 +336,7 @@ private fun GalleryTab(jid: String, kind: String) {
                 if (i >= links.size - 10) LaunchedEffect(links.size) { loadMore() }
                 Row(
                     Modifier.fillMaxWidth().clickable {
-                        runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        logged("OrganizationUi") { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     }.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -386,7 +387,7 @@ private fun MediaCell(m: Message, downloaded: String?, onClick: () -> Unit) {
         if (file == null && isImage && m.mediaRaw != null && m.id !in failedDownloads) {
             downloading = true
             downloadSlots.withPermit {
-                runCatching { withContext(Dispatchers.IO) { Actions.downloadMedia(m) } }
+                logged("OrganizationUi") { withContext(Dispatchers.IO) { Actions.downloadMedia(m) } }
                     .onFailure { failedDownloads.add(m.id) }
             }
             downloading = false

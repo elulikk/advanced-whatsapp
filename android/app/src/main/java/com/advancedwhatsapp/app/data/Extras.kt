@@ -40,7 +40,7 @@ object Extras {
     fun templates(): List<Template> {
         templatesCache?.let { return it }
         val out = mutableListOf<Template>()
-        runCatching {
+        logged("Extras") {
             val arr = JSONObject(templatesFile.readText()).optJSONArray("items") ?: JSONArray()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
@@ -60,7 +60,7 @@ object Extras {
             val text = t.text.trim()
             if (sc.isNotEmpty() && text.isNotEmpty() && clean.none { it.shortcut == sc }) clean += Template(sc, text)
         }
-        return runCatching {
+        return logged("Extras") {
             val arr = JSONArray()
             clean.forEach { arr.put(JSONObject().put("shortcut", it.shortcut).put("text", it.text)) }
             val tmp = File(templatesFile.path + ".tmp")
@@ -136,7 +136,7 @@ object Extras {
 
     fun parsePoll(m: Message): PollView? {
         val raw = m.pollJson ?: return null
-        return runCatching {
+        return logged("Extras") {
             val o = JSONObject(raw)
             val arr = o.optJSONArray("options") ?: return null
             val opts = List(arr.length()) {
@@ -190,7 +190,7 @@ object Extras {
     /** Fija o desfija un mensaje en su chat (hasta 3) y, si hay conexión, también en WhatsApp. Bloqueante. */
     fun pin(m: Message, on: Boolean) {
         Db.setMessagePinned(m.id, on)
-        runCatching {
+        logged("Extras") {
             GatewayClient.post(
                 "/pin",
                 JSONObject().put("to", m.chatJid).put("message_id", m.id).put("pinned", on).put("from_me", m.fromMe)

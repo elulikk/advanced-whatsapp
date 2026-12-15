@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
@@ -192,7 +193,7 @@ fun ChatListScreen(
             AppState.statusEvents.collectLatest {
                 delay(300)
                 unseenStatuses = withContext(Dispatchers.IO) {
-                    runCatching { Statuses.list().count { it.unseen > 0 } }.getOrDefault(unseenStatuses)
+                    runCatching { Statuses.list().count { it.unseen > 0 } }.getOrDefault(unseenStatuses)   // esperable: el gateway puede estar arrancando
                 }
             }
         }
@@ -403,7 +404,7 @@ private fun ConnectionBanner(status: String, label: String, onLink: () -> Unit) 
         },
         color = if (needsLink || paused) C.ember else C.text2, fontSize = 13.sp,
         modifier = Modifier.fillMaxWidth().background(C.raised).clickable(enabled = needsLink || paused) {
-            if (paused) scope.launch(Dispatchers.IO) { runCatching { Actions.reconnect() } } else onLink()
+            if (paused) scope.launch(Dispatchers.IO) { logged("ChatListScreen") { Actions.reconnect() } } else onLink()
         }.padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }

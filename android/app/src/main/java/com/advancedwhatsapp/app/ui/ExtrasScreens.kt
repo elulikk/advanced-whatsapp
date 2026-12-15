@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -205,7 +206,7 @@ private fun AutoReplyScreen() {
     var editRule by remember { mutableStateOf<JSONObject?>(null) }
 
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { runCatching { Extras.autoReplyConfig() } }
+        withContext(Dispatchers.IO) { logged("ExtrasScreens") { Extras.autoReplyConfig() } }
             .onSuccess { cfg = it }.onFailure { error = it.message ?: "No se pudo leer la configuración" }
     }
 
@@ -213,7 +214,7 @@ private fun AutoReplyScreen() {
     fun persist(next: JSONObject) {
         cfg = JSONObject(next.toString())
         scope.launch(Dispatchers.IO) {
-            runCatching { Extras.saveAutoReply(next) }.onFailure {
+            logged("ExtrasScreens") { Extras.saveAutoReply(next) }.onFailure {
                 withContext(Dispatchers.Main) { toast(context, it.message ?: "No se pudo guardar") }
             }
         }
@@ -460,7 +461,7 @@ private fun StarredScreen(onOpenChat: (String) -> Unit) {
 
 // ─── Enviar a varios ─────────────────────────────────────────────────────────
 
-private fun copyPicked(context: Context, uri: Uri): Triple<File, String, String?>? = runCatching {
+private fun copyPicked(context: Context, uri: Uri): Triple<File, String, String?>? = logged("ExtrasScreens") {
     var name = "archivo"
     context.contentResolver.query(uri, null, null, null, null)?.use { c ->
         val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
@@ -516,7 +517,7 @@ private fun SendManyScreen(onDone: () -> Unit) {
                             else -> "document"
                         }
                         scope.launch(Dispatchers.IO) {
-                            val r = runCatching { Extras.sendToMany(targets, text.trim(), f?.first, kind, f?.second, min, min + 7) }
+                            val r = logged("ExtrasScreens") { Extras.sendToMany(targets, text.trim(), f?.first, kind, f?.second, min, min + 7) }
                             withContext(Dispatchers.Main) {
                                 busy = false
                                 r.onSuccess {
@@ -564,7 +565,7 @@ private fun PollDialog(jid: String, onDismiss: () -> Unit, onResult: (String) ->
                     else -> {
                         busy = true
                         scope.launch(Dispatchers.IO) {
-                            val r = runCatching { Extras.sendPoll(jid, question.trim(), clean, multiple) }
+                            val r = logged("ExtrasScreens") { Extras.sendPoll(jid, question.trim(), clean, multiple) }
                             withContext(Dispatchers.Main) {
                                 busy = false
                                 if (r.isSuccess) onDismiss() else onResult(r.exceptionOrNull()?.message ?: "No se pudo enviar la encuesta.")

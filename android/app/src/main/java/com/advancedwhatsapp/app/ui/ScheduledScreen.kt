@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.ui
 
+import com.advancedwhatsapp.app.data.logged
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
@@ -114,7 +115,7 @@ fun ScheduledScreen(chat: String?, onBack: () -> Unit) {
     LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             AppState.scheduledEvents.collectLatest {
-                val fresh = withContext(Dispatchers.IO) { runCatching { Scheduled.list() }.getOrNull() }
+                val fresh = withContext(Dispatchers.IO) { logged("ScheduledScreen") { Scheduled.list() }.getOrNull() }
                 items = (fresh ?: items.orEmpty()).filter { chat == null || it.to == chat }
             }
         }
