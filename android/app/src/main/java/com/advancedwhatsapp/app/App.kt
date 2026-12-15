@@ -48,6 +48,7 @@ class App : Application() {
     /** Busca versiones nuevas con demora (no frena el arranque) y cada 3 h mientras el proceso viva. */
     private fun startUpdateChecks() {
         kotlin.concurrent.thread(isDaemon = true, name = "update-check") {
+            logged("App") { com.advancedwhatsapp.app.data.Updater.restore() }
             runCatching { Thread.sleep(30_000) }   // esperable: interrumpir la espera no es un error
             while (true) {
                 logged("App") { com.advancedwhatsapp.app.data.Updater.autoCheck() }

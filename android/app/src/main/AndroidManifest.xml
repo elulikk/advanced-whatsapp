@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Para instalar los APK que llegan por WhatsApp (el usuario igual tiene que habilitarlo una vez) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Desde Android 12, las actualizaciones propias siguientes a la primera no piden confirmación -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:name=".App"
@@ -103,6 +105,9 @@
         </receiver>
 
         <receiver android:name=".notify.NotificationReceiver" android:exported="false" />
+
+        <!-- Resultado de la instalación de una actualización (data/UpdateInstaller.kt) -->
+        <receiver android:name=".data.UpdateInstaller$Result" android:exported="false" />
 
         <!-- Aviso de los recordatorios creados desde una fecha detectada en un mensaje -->
         <receiver android:name=".data.Reminders$Receiver" android:exported="false" />

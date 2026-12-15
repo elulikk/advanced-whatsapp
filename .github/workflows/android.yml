@@ -104,6 +104,10 @@ jobs:
           echo "prev=$prev" >> "$GITHUB_OUTPUT"
           echo "Versión a publicar: $name ($code), anterior: ${prev:-ninguna}"
 
+      - name: Tests
+        working-directory: android
+        run: bash gradlew testDebugUnitTest --no-daemon --console=plain
+
       - name: Compilar el APK
         working-directory: android
         run: bash gradlew assembleRelease --no-daemon --console=plain

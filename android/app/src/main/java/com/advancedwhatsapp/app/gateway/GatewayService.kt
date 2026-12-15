@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app.gateway
 
+import com.advancedwhatsapp.app.BuildConfig
 import com.advancedwhatsapp.app.data.logged
 import com.advancedwhatsapp.app.data.AwLog
 import android.app.Notification
@@ -187,5 +188,10 @@ class GatewayService : Service() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         GatewayService.start(context)
+        val installing = Prefs.updateInstalling
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED && installing == BuildConfig.VERSION_NAME) {
+            Prefs.updateInstalling = ""
+            logged("BootReceiver") { Notifier.updated(installing) }
+        }
     }
 }

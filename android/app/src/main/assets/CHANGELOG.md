@@ -2,6 +2,13 @@
 
 Tiniebla Studio — San Martín de los Andes, Argentina
 
+## 0.6.21
+
+- La actualización se baja sola (con Wi-Fi; en Ajustes podés permitir datos) y aparece arriba de tus chats con el botón
+  «Actualizar» y las novedades.
+- Si Google Play Protect la frena, la app te explica qué hacer. Desde Android 12, después de la primera vez puede
+  actualizarse sin pedir confirmación; al terminar avisa para volver a abrirla.
+
 ## 0.6.20
 
 - «Compartir › Advanced WhatsApp» desde otras apps: texto, fotos, videos y archivos. Elegís a quién, ves lo que sale y

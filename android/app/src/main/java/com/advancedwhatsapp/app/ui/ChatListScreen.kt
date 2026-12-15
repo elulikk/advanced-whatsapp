@@ -226,6 +226,7 @@ fun ChatListScreen(
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().background(C.panel)) {
+            UpdateBanner()
             ConnectionBanner(conn.status, conn.label, onLink)
             NotificationsBanner()
             BatteryBanner()

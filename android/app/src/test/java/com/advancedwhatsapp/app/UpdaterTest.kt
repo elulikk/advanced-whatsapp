@@ -1,5 +1,6 @@
 package com.advancedwhatsapp.app
 
+import com.advancedwhatsapp.app.data.UpdateInstaller
 import com.advancedwhatsapp.app.data.Updater
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,5 +33,14 @@ class UpdaterTest {
         assertEquals("", Updater.parseSha256("nada"))
         assertEquals("elulikk/advanced-whatsapp", Updater.normalizeRepo("https://github.com/elulikk/advanced-whatsapp.git"))
         assertEquals("", Updater.normalizeRepo("a b"))
+    }
+
+    @Test fun explicaPorQueNoSeInstalo() {
+        fun text(status: Int, detail: String = "") = UpdateInstaller.failureText(status, detail)
+        // STATUS_FAILURE_ABORTED = 3, BLOCKED = 2, STORAGE = 6
+        assertTrue("Play Protect bloqueó" in text(3, "INSTALL_FAILED_VERIFICATION_FAILURE: Verification failed"))
+        assertTrue("Play Protect bloqueó" in text(2))
+        assertTrue("INSTALAR_EN_CELULAR" in text(3, "INSTALL_FAILED_ABORTED: User rejected permissions"))
+        assertTrue("No hay lugar" in text(6))
     }
 }

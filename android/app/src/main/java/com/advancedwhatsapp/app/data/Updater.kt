@@ -1,19 +1,24 @@
 package com.advancedwhatsapp.app.data
 
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
-import androidx.core.content.FileProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.advancedwhatsapp.app.App
 import com.advancedwhatsapp.app.BuildConfig
 import com.advancedwhatsapp.app.Prefs
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 data class UpdateInfo(
     val version: String, val tag: String, val notes: String, val pageUrl: String,
@@ -31,7 +36,6 @@ object Updater {
     const val DEFAULT_REPO = "elulikk/advanced-whatsapp"
     const val TAG_PREFIX = "android-v"
     const val CHECK_INTERVAL_MS = 3 * 3600 * 1000L   // cada 3 h, como ERIK
-    private const val APK_MIME = "application/vnd.android.package-archive"
     private val ASSET = Regex("^AdvancedWhatsapp-Android-(\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.\\-+]*)?)\\.apk$")
 
     private val http = OkHttpClient.Builder()
@@ -103,7 +107,7 @@ object Updater {
             val tag = rel.optString("tag_name")
             if (!tag.startsWith(TAG_PREFIX)) continue
             val assets = rel.optJSONArray("assets") ?: continue
-            var apk: org.json.JSONObject? = null
+            var apk: JSONObject? = null
             var version = ""
             for (j in 0 until assets.length()) {
                 val a = assets.optJSONObject(j) ?: continue
@@ -176,7 +180,7 @@ object Updater {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    fun canInstall(): Boolean = Build.VERSION.SDK_INT < 26 || App.instance.packageManager.canRequestPackageInstalls()
+    fun canInstall(): Boolean = App.instance.packageManager.canRequestPackageInstalls()
 
     /** Pantalla de Android para habilitar «instalar apps desconocidas» de Advanced WhatsApp. */
     fun askInstallPermission() {
@@ -187,25 +191,129 @@ object Updater {
         }
     }
 
-    /** Abre el instalador del sistema con el APK bajado (FileProvider de la caché). */
-    fun install(apk: File) {
-        val c = App.instance
-        val uri = FileProvider.getUriForFile(c, "${c.packageName}.files", apk)
-        c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, APK_MIME)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+    // ── Estado compartido con las pantallas (Compose lo observa) ──
+    var available by mutableStateOf<UpdateInfo?>(null)
+        private set
+
+    /** El APK de [available] ya bajado y verificado, listo para instalar. */
+    var ready by mutableStateOf<File?>(null)
+        private set
+    var progress by mutableStateOf<Float?>(null)
+        private set
+    var working by mutableStateOf(false)
+        private set
+
+    /** Último aviso o problema, para mostrar junto al botón. */
+    var message by mutableStateOf("")
+
+    private val busy = AtomicBoolean()
+
+    private fun readyFile(info: UpdateInfo): File? =
+        File(dir, info.assetName).takeIf { it.isFile && (info.assetSize <= 0 || it.length() == info.assetSize) }
+
+    /** Lo que encontró una búsqueda: queda guardado para mostrarlo apenas se abra la app, aun sin conexión. */
+    fun found(info: UpdateInfo?) {
+        available = info
+        ready = info?.let(::readyFile)
+        Prefs.updateFound = if (info == null) "" else JSONObject().put("version", info.version).put("tag", info.tag)
+            .put("notes", info.notes).put("page", info.pageUrl).put("asset", info.assetName).put("url", info.assetUrl)
+            .put("size", info.assetSize).put("sha", info.sha256Url).toString()
     }
 
-    // ── Estado compartido con la pantalla ──
-    @Volatile var available: UpdateInfo? = null
+    /** Al arrancar: recupera la versión pendiente y borra los APK que ya no sirven (son 60 a 80 MB cada uno). */
+    fun restore() {
+        dir.listFiles()?.forEach { f ->
+            val version = versionOfAsset(f.name)
+            if (version == null || !isNewer(version, BuildConfig.VERSION_NAME)) f.delete()
+        }
+        val saved = Prefs.updateFound
+        if (saved.isEmpty()) return
+        val o = logged("Updater") { JSONObject(saved) }.getOrNull() ?: return
+        val info = UpdateInfo(
+            o.optString("version"), o.optString("tag"), o.optString("notes"), o.optString("page"), o.optString("asset"),
+            o.optString("url"), o.optLong("size"), o.optString("sha"),
+        )
+        found(info.takeIf { isNewer(it.version, BuildConfig.VERSION_NAME) })
+    }
 
-    /** Busca (al abrir y cada 3 h): guarda el resultado y avisa con una notificación una vez por versión. */
+    /** Se puede bajar sola: con Wi-Fi (red sin medidor), o con datos si el usuario lo permitió. */
+    private fun canDownloadNow(): Boolean =
+        Prefs.updateOverData || !App.instance.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+
+    /** Baja la versión pendiente sin cortar el uso. Bloqueante; si falla, todo queda como estaba. */
+    private fun fetch(info: UpdateInfo): File {
+        readyFile(info)?.let { return it }
+        progress = 0f
+        try {
+            return download(info) { done, total -> if (total > 0) progress = done.toFloat() / total }
+        } finally {
+            progress = null
+        }
+    }
+
+    /** La deja lista en segundo plano, si la red lo permite. Se llama al encontrarla y al volver a la app. */
+    fun prepare() {
+        val info = available ?: return
+        if (ready != null || !canDownloadNow() || !busy.compareAndSet(false, true)) return
+        working = true
+        try {
+            ready = fetch(info)
+            message = ""
+        } catch (e: UpdateException) {
+            AwLog.w("Updater", "No se pudo preparar la ${info.version}: ${e.message}")
+            message = e.message.orEmpty()
+        } finally {
+            working = false
+            busy.set(false)
+        }
+    }
+
+    /** El botón «Actualizar»: baja lo que falte y pide la instalación. No bloquea. */
+    fun update() {
+        val info = available ?: return
+        if (!canInstall()) {
+            message = "Permití instalar desde Advanced WhatsApp y volvé a tocar «Actualizar»."
+            askInstallPermission()
+            return
+        }
+        if (!busy.compareAndSet(false, true)) return
+        working = true
+        message = ""
+        thread(name = "update-install") {
+            try {
+                val apk = fetch(info)
+                ready = apk
+                message = "Instalando ${info.version}…"
+                Prefs.updateInstalling = info.version
+                UpdateInstaller.install(App.instance, apk)
+            } catch (e: UpdateException) {
+                message = e.message.orEmpty()
+            } catch (e: Exception) {
+                AwLog.w("Updater", "No se pudo instalar la ${info.version}", e)
+                message = "No se pudo instalar: ${e.message}"
+            } finally {
+                working = false
+                busy.set(false)
+            }
+        }
+    }
+
+    /** El archivo bajado no sirve: se borra y se vuelve a bajar la próxima. */
+    fun discardDownload() {
+        ready?.delete()
+        ready = null
+    }
+
+    /** Busca (al abrir y cada 3 h), deja la versión lista y avisa con una notificación una vez por versión. */
     fun autoCheck() {
         if (!Prefs.autoUpdate) return
         val info = try { check() } catch (e: UpdateException) { return }
-        available = info
-        if (info != null && Prefs.updateNotified != info.version) {
+        found(info)
+        if (info == null) return
+        prepare()
+        if (Prefs.updateNotified != info.version) {
             Prefs.updateNotified = info.version
-            com.advancedwhatsapp.app.notify.Notifier.updateAvailable(info.version)
+            com.advancedwhatsapp.app.notify.Notifier.updateAvailable(info.version, ready != null)
         }
     }
 }

@@ -181,6 +181,20 @@ object Prefs {
         get() = p.getString("update_repo", "") ?: ""
         set(v) = p.edit().putString("update_repo", v.trim()).apply()
 
+    /** Versión pendiente que encontró la última búsqueda (JSON), para mostrarla al abrir la app. */
+    var updateFound: String
+        get() = p.getString("update_found", "") ?: ""
+        set(v) = p.edit().putString("update_found", v).apply()
+
+    var updateOverData: Boolean
+        get() = p.getBoolean("update_over_data", false)
+        set(v) = p.edit().putBoolean("update_over_data", v).apply()
+
+    /** La que se mandó a instalar, para avisar cuando la app vuelve ya actualizada. */
+    var updateInstalling: String
+        get() = p.getString("update_installing", "") ?: ""
+        set(v) = p.edit().putString("update_installing", v).apply()
+
     /** Última versión de la que ya se avisó con una notificación. */
     var updateNotified: String
         get() = p.getString("update_notified", "") ?: ""

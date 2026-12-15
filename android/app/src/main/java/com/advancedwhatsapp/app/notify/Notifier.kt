@@ -256,15 +256,32 @@ object Notifier {
         )
     }
 
-    /** Aviso de versión nueva: al tocarlo abre la app (Ajustes > Actualizaciones). */
-    fun updateAvailable(version: String) {
+    /** La app se cierra al instalarse la actualización: este aviso la vuelve a abrir. */
+    fun updated(version: String) {
         nm.notify(
             UPDATE_ID,
             Notification.Builder(ctx, App.CH_UPDATES)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setColor(ACCENT)
-                .setContentTitle("Hay una versión nueva: $version")
-                .setContentText("Abrí Ajustes para ver las novedades y actualizar.")
+                .setContentTitle("Advanced WhatsApp se actualizó a la $version")
+                .setContentText("Tocá para abrirla.")
+                .setContentIntent(PendingIntent.getActivity(
+                    ctx, UPDATE_ID, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                .setAutoCancel(true)
+                .build()
+        )
+    }
+
+    /** Aviso de versión nueva: al tocarlo abre la app (Ajustes > Actualizaciones). */
+    fun updateAvailable(version: String, ready: Boolean) {
+        nm.notify(
+            UPDATE_ID,
+            Notification.Builder(ctx, App.CH_UPDATES)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setColor(ACCENT)
+                .setContentTitle(if (ready) "La versión $version está lista" else "Hay una versión nueva: $version")
+                .setContentText("Abrí la app para ver las novedades y actualizar.")
                 .setContentIntent(PendingIntent.getActivity(
                     ctx, UPDATE_ID, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
