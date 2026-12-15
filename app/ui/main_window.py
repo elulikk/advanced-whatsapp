@@ -30,6 +30,7 @@ from app.ui.effects import WindowPolisher
 from app.ui import lock_dialogs
 from app.ui.app_lock import AppLockOverlay
 from app.ui.shortcuts import Shortcuts
+from app.ui.bandeja import Bandeja
 from app.logger import log_warning
 
 
@@ -747,10 +748,10 @@ class MainWindow(QMainWindow):
         self._keep_awake_on = want
 
     def _ensure_tray(self):
-        if self._tray or not QSystemTrayIcon.isSystemTrayAvailable():
+        if self._tray or not Bandeja.disponible():
             return self._tray
-        self._tray = QSystemTrayIcon(self._base_icon if not self._base_icon.isNull() else self.windowIcon(), self)
-        self._tray.setToolTip(APP_NAME)
+        # Ícono nativo con GUID propio (app/ui/bandeja.py): sin fantasmas y vuelve solo si se reinicia el Explorador
+        self._tray = Bandeja(self._base_icon if not self._base_icon.isNull() else self.windowIcon(), APP_NAME, self)
         menu = QMenu(self)
         menu.addAction("Abrir Advanced WhatsApp", self.show_from_background)
         menu.addAction("Estados", lambda: (self.show_from_background(), self.nav_rail.set_tab("status")))
@@ -770,12 +771,11 @@ class MainWindow(QMainWindow):
         return self._tray
 
     def _reregister_tray(self):
-        """Crea la bandeja si no existe; si existe, la quita y la vuelve a poner para que Windows la registre de nuevo."""
+        """Crea la bandeja si no existe; si existe, confirma que Windows la siga mostrando (y si la perdió, la repone)."""
         if not self._tray:
             self._ensure_tray()
             return
-        self._tray.hide()
-        self._tray.show()
+        self._tray.reafirmar()
 
     def _toggle_notifications(self, on: bool):
         set_pref("notify_enabled", on)
@@ -863,7 +863,7 @@ class MainWindow(QMainWindow):
         self._shut_down = True
         try:
             if self._tray:
-                self._tray.hide()
+                self._tray.quitar()
             self.notifications.close()
             self.settings_panel.stop_threads()
             self.webhook_server.stop()
