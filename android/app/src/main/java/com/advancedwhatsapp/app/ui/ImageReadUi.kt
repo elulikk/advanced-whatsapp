@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.ExpandLess
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.advancedwhatsapp.app.ai.ImageReader
+import com.advancedwhatsapp.app.ai.LocalOcr
 import com.advancedwhatsapp.app.data.Message
 import java.io.File
 
@@ -56,7 +58,7 @@ fun ImageReadBlock(m: Message) {
         }
         desc.isNotEmpty() || ocr.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(bottom = 3.dp)) {
             Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-                Text("Descripción / Texto", color = C.text3, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                Text(if (desc.isEmpty()) "Texto de la foto" else "Descripción / Texto", color = C.text3, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                 Icon(
                     if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (open) "Plegar" else "Desplegar",
                     tint = C.text3, modifier = Modifier.size(18.dp),
@@ -74,17 +76,21 @@ fun ImageReadBlock(m: Message) {
                     SelectionContainer { Text(text, color = C.text, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp)) }
                 }
                 if (hasFile) {
-                    BubbleButton("Rehacer", Icons.Default.Refresh, modifier = Modifier.padding(bottom = 4.dp)) { ImageReader.readNow(m.id) }
+                    BubbleButton(
+                        if (desc.isEmpty()) "Describir con IA" else "Rehacer", Icons.Default.Refresh, modifier = Modifier.padding(bottom = 4.dp),
+                    ) { ImageReader.readNow(m.id) }
                 }
             }
         }
         !hasFile -> Unit   // nunca se baja una foto solo para leerla
         else -> {
             errors[m.id]?.let { Text("No se pudo leer la imagen: $it", color = C.text2, fontSize = 12.sp) }
-            BubbleButton(
-                if (errors[m.id] != null) "Reintentar" else "Leer imagen", Icons.Default.DocumentScanner,
-                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
-            ) { ImageReader.readNow(m.id) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)) {
+                if (LocalOcr.available) {
+                    BubbleButton("Leer texto", Icons.Default.DocumentScanner) { ImageReader.readTextNow(m.id) }
+                }
+                BubbleButton(if (LocalOcr.available) "Con IA" else "Leer imagen", Icons.Default.AutoAwesome) { ImageReader.readNow(m.id) }
+            }
         }
     }
 }

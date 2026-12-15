@@ -91,6 +91,37 @@ object AiService {
         return execute(b.build())
     }
 
+    /** Tokens de la última respuesta de este hilo, para anotar el uso. */
+    private val usage = ThreadLocal<Pair<Long, Long>>()
+
+    /** (entrada, salida) de la respuesta de Anthropic, OpenAI/Groq o Gemini; (0, 0) si no trae. */
+    private fun tokensFrom(data: JSONObject): Pair<Long, Long> {
+        val u = data.optJSONObject("usage")
+        if (u != null) {
+            return if (u.has("input_tokens")) {
+                u.optLong("input_tokens") + u.optLong("cache_read_input_tokens") + u.optLong("cache_creation_input_tokens") to
+                    u.optLong("output_tokens")
+            } else {
+                u.optLong("prompt_tokens") to u.optLong("completion_tokens")
+            }
+        }
+        val g = data.optJSONObject("usageMetadata") ?: return 0L to 0L
+        return g.optLong("promptTokenCount") to g.optLong("candidatesTokenCount") + g.optLong("thoughtsTokenCount")
+    }
+
+    /** Corre una llamada y la anota en «Uso de IA», salga bien o mal. */
+    private fun <T> tracked(function: String, provider: String, model: String, call: () -> T): T {
+        usage.remove()
+        val start = System.nanoTime()
+        var ok = false
+        try {
+            return call().also { ok = true }
+        } finally {
+            val (input, output) = usage.get() ?: (0L to 0L)
+            AiUsage.record(function, provider, model, input, output, (System.nanoTime() - start) / 1e9, ok)
+        }
+    }
+
     private fun execute(req: Request): JSONObject = http.newCall(req).execute().use { res ->
         val text = res.body?.string().orEmpty()
         val data = runCatching { JSONObject(text) }.getOrDefault(JSONObject())   // esperable: respuesta sin JSON: manda el código HTTP
@@ -99,20 +130,23 @@ object AiService {
             val detail = (e as? JSONObject)?.optString("message") ?: e?.toString() ?: text.take(200)
             throw HttpError(res.code, detail)
         }
+        usage.set(tokensFrom(data))
         data
     }
 
     /** Envía el prompt al proveedor elegido, sin pasar a otros. Devuelve el texto o un mensaje de error. */
-    fun ask(prompt: String, provider: String, model: String?): String {
+    fun ask(prompt: String, provider: String, model: String?, function: String): String {
         val m = model?.ifEmpty { null } ?: defaultModel(provider)
         val key = Prefs.apiKey(provider)
         if (key.isEmpty()) return "Error: No se ha configurado la API Key de ${title(provider)}."
         return try {
-            when (provider) {
-                "Groq" -> openAiLike("https://api.groq.com/openai/v1/chat/completions", key, m, prompt)
-                "OpenAI" -> openAiLike("https://api.openai.com/v1/chat/completions", key, m, prompt)
-                "Claude" -> claude(key, m, prompt)
-                else -> gemini(key, m, prompt)
+            tracked(function, provider, m) {
+                when (provider) {
+                    "Groq" -> openAiLike("https://api.groq.com/openai/v1/chat/completions", key, m, prompt)
+                    "OpenAI" -> openAiLike("https://api.openai.com/v1/chat/completions", key, m, prompt)
+                    "Claude" -> claude(key, m, prompt)
+                    else -> gemini(key, m, prompt)
+                }
             }
         } catch (e: Exception) {
             formatError(title(provider), e, m)
@@ -147,11 +181,13 @@ object AiService {
             val model = visionModel(p)
             val key = Prefs.apiKey(p)
             val out = try {
-                when (p) {
-                    "Gemini" -> geminiImage(key, model, prompt, b64, mime)
-                    "Claude" -> claudeImage(key, model, prompt, b64, mime)
-                    "OpenAI" -> openAiImage("https://api.openai.com/v1/chat/completions", key, model, prompt, b64, mime)
-                    else -> openAiImage("https://api.groq.com/openai/v1/chat/completions", key, model, prompt, b64, mime)
+                tracked("leer_imagen", p, model) {
+                    when (p) {
+                        "Gemini" -> geminiImage(key, model, prompt, b64, mime)
+                        "Claude" -> claudeImage(key, model, prompt, b64, mime)
+                        "OpenAI" -> openAiImage("https://api.openai.com/v1/chat/completions", key, model, prompt, b64, mime)
+                        else -> openAiImage("https://api.groq.com/openai/v1/chat/completions", key, model, prompt, b64, mime)
+                    }
                 }
             } catch (e: Exception) {
                 formatError(title(p), e, model)
@@ -271,7 +307,7 @@ object AiService {
                     .addFormDataPart("response_format", "json")
                     .build()
                 val req = Request.Builder().url(url).header("Authorization", "Bearer $key").post(body).build()
-                return execute(req).optString("text").trim()
+                return tracked("transcribir", name, model) { execute(req) }.optString("text").trim()
             } catch (e: Exception) {
                 last = "$name: ${e.message}"
             }

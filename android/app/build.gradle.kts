@@ -12,8 +12,8 @@ android {
         applicationId = "com.advancedwhatsapp.app"
         minSdk = 29          // Android 10: primera versión que graba OGG/Opus (notas de voz de WhatsApp)
         targetSdk = 34
-        versionCode = 30
-        versionName = "0.6.21"
+        versionCode = 31
+        versionName = "0.6.22"
         externalNativeBuild {
             cmake {
                 cppFlags += "-std=c++17"
@@ -118,6 +118,8 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")   // huella para abrir chats bloqueados
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Texto de las fotos sin IA: el modelo lo pone Google Play Services, el APK casi no crece
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-gif:2.7.0")            // stickers animados (.webp) en las burbujas
     testImplementation("junit:junit:4.13.2")

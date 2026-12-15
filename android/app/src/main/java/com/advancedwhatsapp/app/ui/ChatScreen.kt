@@ -525,7 +525,7 @@ fun ChatScreen(jid: String, onBack: () -> Unit, onAnalysis: () -> Unit, onSchedu
                     val recent = Db.getMessages(jid, ReplyPolisher.CONTEXT_MESSAGES)
                     val profile = if (Prefs.useProfileInReplies) AnalysisStore.replyProfile(jid) else ""
                     val prompt = ReplyPolisher.buildPolishPrompt(text, ReplyPolisher.formatContext(recent, contact), mode, "", profile)
-                    val out = AiService.ask(prompt, provider, AiService.defaultModel(provider))
+                    val out = AiService.ask(prompt, provider, AiService.defaultModel(provider), "pulir")
                     if (AiService.isError(out)) polishError = out else text = ReplyPolisher.cleanReply(out)
                 }
                 val result = text
@@ -1280,9 +1280,9 @@ private fun AiPanel(jid: String, contact: String, draft: String, onResult: (Stri
                 val context = ReplyPolisher.formatContext(recent, contact)
                 val profile = if (useProfile) AnalysisStore.replyProfile(jid) else ""
                 when {
-                    draft.isNotBlank() -> AiService.ask(ReplyPolisher.buildPolishPrompt(draft, context, mode, extra, profile), provider, model)
+                    draft.isNotBlank() -> AiService.ask(ReplyPolisher.buildPolishPrompt(draft, context, mode, extra, profile), provider, model, "pulir")
                     context.isBlank() -> "Error: no hay mensajes de texto en este chat para sugerir una respuesta."
-                    else -> AiService.ask(ReplyPolisher.buildSuggestPrompt(context, mode, extra, profile), provider, model)
+                    else -> AiService.ask(ReplyPolisher.buildSuggestPrompt(context, mode, extra, profile), provider, model, "sugerir")
                 }
             }
             busy = false

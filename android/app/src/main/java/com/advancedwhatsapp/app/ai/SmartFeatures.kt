@@ -348,7 +348,7 @@ object SmartFeatures {
         if (!force) quickCache.get(key)?.let { return it to "" }
         val ctx = context(messages.takeLast(QUICK_CONTEXT), contact)
         if (ctx.isBlank()) return emptyList<String>() to "No hay mensajes de texto."
-        val out = AiService.ask(buildQuickPrompt(ctx, profile), provider, model)
+        val out = AiService.ask(buildQuickPrompt(ctx, profile), provider, model, "sugerir")
         if (isErr(out)) return emptyList<String>() to out.trim().ifEmpty { "Error: respuesta vacía." }
         val replies = parseQuickReplies(out)
         if (replies.isEmpty()) return emptyList<String>() to "La IA no devolvió respuestas."
@@ -418,7 +418,7 @@ object SmartFeatures {
         if (!force) missedCache.get(key)?.let { return it to "" }
         val conv = formatMissedConversation(messages, chatName)
         if (conv.isBlank()) return "" to "No hay mensajes de texto para resumir."
-        val out = AiService.ask(buildMissedPrompt(conv, chatName, isGroup), provider, model)
+        val out = AiService.ask(buildMissedPrompt(conv, chatName, isGroup), provider, model, "lo_que_te_perdiste")
         if (isErr(out) || parseMissed(out).isEmpty()) return "" to out.trim().ifEmpty { "Error: respuesta vacía." }
         missedCache.put(key, out.trim())
         return out.trim() to ""
@@ -442,7 +442,7 @@ object SmartFeatures {
         if (t.isEmpty()) return "" to "No hay texto para traducir."
         val key = t to target.lowercase()
         translateCache.get(key)?.let { return it to "" }
-        val out = AiService.ask(buildTranslatePrompt(t, target), provider, model)
+        val out = AiService.ask(buildTranslatePrompt(t, target), provider, model, "traducir")
         if (isErr(out)) return "" to out.trim().ifEmpty { "Error: respuesta vacía." }
         val res = cleanReply(out)
         if (res.isEmpty()) return "" to "La IA devolvió una respuesta vacía."
@@ -529,7 +529,7 @@ object SmartFeatures {
         }
         var terms = queryKeywords(q)
         var note = ""
-        val exp = AiService.ask(buildExpandPrompt(q), provider, model)
+        val exp = AiService.ask(buildExpandPrompt(q), provider, model, "buscar")
         if (isErr(exp)) note = "La IA no está disponible: resultados por palabras." else terms = (terms + parseKeywords(exp)).distinct()
         val cands = searchCandidates(terms)
         if (cands.isEmpty()) return emptyList<Message>() to note.ifEmpty { "No encontré mensajes parecidos." }
@@ -537,7 +537,7 @@ object SmartFeatures {
         val names = HashMap<String, String>()
         val nameOf = { jid: String -> names.getOrPut(jid) { Db.getChat(jid)?.name.orEmpty() } }
         if (note.isEmpty()) {
-            val out = AiService.ask(buildRerankPrompt(q, cands, nameOf), provider, model)
+            val out = AiService.ask(buildRerankPrompt(q, cands, nameOf), provider, model, "buscar")
             if (isErr(out)) {
                 note = "No pude ordenar con IA: resultados por palabras."
             } else if ("ningun" in stripAccents(out).lowercase() && !Regex("\\d").containsMatchIn(out)) {

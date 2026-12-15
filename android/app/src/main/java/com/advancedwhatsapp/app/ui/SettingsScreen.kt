@@ -48,6 +48,7 @@ import com.advancedwhatsapp.app.Prefs
 import com.advancedwhatsapp.app.ai.AiService
 import com.advancedwhatsapp.app.ai.AutoTranscriber
 import com.advancedwhatsapp.app.ai.ImageReader
+import com.advancedwhatsapp.app.ai.LocalOcr
 import com.advancedwhatsapp.app.ai.SmartFeatures
 import com.advancedwhatsapp.app.data.Actions
 import com.advancedwhatsapp.app.data.ChatLock
@@ -60,7 +61,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onExtras: () -> Unit = {}, onPrivacy: () -> Unit = {}, onAbout: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit, onExtras: () -> Unit = {}, onPrivacy: () -> Unit = {}, onAbout: () -> Unit = {}, onAiUsage: () -> Unit = {}) {
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
     val conn by AppState.connection.collectAsStateWithLifecycle()
@@ -221,6 +222,15 @@ fun SettingsScreen(onBack: () -> Unit, onExtras: () -> Unit = {}, onPrivacy: () 
                 Prefs.autoTranscribe = it
                 if (it) AutoTranscriber.backlogOnce(force = true)
             }
+            if (LocalOcr.available) {
+                var autoOcr by remember { mutableStateOf(Prefs.autoOcr) }
+                Toggle("Leer el texto de las fotos sin IA", autoOcr) {
+                    autoOcr = it
+                    Prefs.autoOcr = it
+                    if (it) ImageReader.backlogOnce(force = true)
+                }
+                Text("Gratis y en el celular: la foto no sale del teléfono. Sirve para encontrarlas por lo que dicen.", color = C.text2, fontSize = 13.sp)
+            }
             var autoReadImages by remember { mutableStateOf(Prefs.autoReadImages) }
             Toggle("Leer imágenes automáticamente", autoReadImages) {
                 autoReadImages = it
@@ -241,6 +251,7 @@ fun SettingsScreen(onBack: () -> Unit, onExtras: () -> Unit = {}, onPrivacy: () 
             var translateLang by remember { mutableStateOf(SmartFeatures.translateLang) }
             Selector("Traducir mensajes a", translateLang, SmartFeatures.LANGUAGES, { translateLang = it; SmartFeatures.translateLang = it })
             AiService.PROVIDERS.forEach { ProviderCard(it) }
+            OutlinedButton(onClick = onAiUsage, modifier = Modifier.fillMaxWidth()) { Text("Uso y costo de la IA") }
 
             BackupSettings()
             QolSettingsSection()
@@ -348,7 +359,7 @@ private fun ProviderCard(provider: String) {
                 result = null
                 scope.launch {
                     val start = System.currentTimeMillis()
-                    val out = withContext(Dispatchers.IO) { AiService.ask("Hola, responde únicamente con la palabra OK.", provider, model) }
+                    val out = withContext(Dispatchers.IO) { AiService.ask("Hola, responde únicamente con la palabra OK.", provider, model, "prueba") }
                     busy = false
                     result = if (AiService.isError(out)) out else "✓ Funciona (${System.currentTimeMillis() - start} ms)"
                 }

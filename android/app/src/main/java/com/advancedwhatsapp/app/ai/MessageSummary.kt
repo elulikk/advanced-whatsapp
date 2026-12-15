@@ -73,7 +73,7 @@ object MessageSummary {
         if (text.isEmpty()) return "Error: este mensaje no tiene texto para resumir."
         val author = if (m.fromMe) "mí (Yo)" else m.senderName?.ifEmpty { null } ?: contact.ifEmpty { "el contacto" }
         val lines = previous.takeLast(CONTEXT_MESSAGES).map { Psych.messageLine(it, Psych.whoOf(it, contact)) }.filter { it.isNotEmpty() }
-        val out = AiService.ask(buildPrompt(text, author, lines.joinToString("\n")), provider, model)
+        val out = AiService.ask(buildPrompt(text, author, lines.joinToString("\n")), provider, model, "resumir")
         if (AiService.isError(out)) return out
         return if (parse(out).isNotEmpty()) out.trim() else "Error: la IA devolvió una respuesta vacía."
     }

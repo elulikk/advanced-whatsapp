@@ -2,6 +2,13 @@
 
 Tiniebla Studio — San Martín de los Andes, Argentina
 
+## 0.6.22
+
+- «Leer texto» en las fotos: saca lo que dicen sin IA ni clave, en el propio celular. En Ajustes podés hacer que las lea
+  solas al bajarlas; después las encontrás buscando por lo que dicen.
+- Ajustes › Inteligencia artificial › «Uso y costo de la IA»: cuánto se usó hoy y en el mes, por función y proveedor,
+  con costo estimado según los precios que cargues.
+
 ## 0.6.21
 
 - La actualización se baja sola (con Wi-Fi; en Ajustes podés permitir datos) y aparece arriba de tus chats con el botón

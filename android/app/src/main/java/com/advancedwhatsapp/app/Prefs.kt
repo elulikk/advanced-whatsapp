@@ -181,6 +181,16 @@ object Prefs {
         get() = p.getString("update_repo", "") ?: ""
         set(v) = p.edit().putString("update_repo", v.trim()).apply()
 
+    /** Leer solas, sin IA, el texto de las fotos que se descargan (ai/LocalOcr.kt). */
+    var autoOcr: Boolean
+        get() = p.getBoolean("auto_ocr", false)
+        set(v) = p.edit().putBoolean("auto_ocr", v).apply()
+
+    /** Precios de la IA para estimar el costo (ai/AiUsage.kt). */
+    var aiPrices: String
+        get() = p.getString("ai_prices", "") ?: ""
+        set(v) = p.edit().putString("ai_prices", v).apply()
+
     /** Versión pendiente que encontró la última búsqueda (JSON), para mostrarla al abrir la app. */
     var updateFound: String
         get() = p.getString("update_found", "") ?: ""

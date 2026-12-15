@@ -119,7 +119,7 @@ fun AnalysisScreen(jid: String, onBack: () -> Unit) {
                 material = text
                 if (text.isBlank()) return@withContext "Error: no hay mensajes para analizar." to n
                 val prompt = Psych.buildPrompt(text, focus, length, name, n, chats, notes, relation, qs)
-                val res = AiService.ask(prompt, provider, model)
+                val res = AiService.ask(prompt, provider, model, "analizar")
                 if (!AiService.isError(res)) AnalysisStore.saveAnalysis(jid, name, res, focus, length, provider, model, n, relation, qs)
                 res to n
             }
@@ -142,7 +142,7 @@ fun AnalysisScreen(jid: String, onBack: () -> Unit) {
         scope.launch {
             val res = withContext(Dispatchers.IO) {
                 if (material.isEmpty()) material = buildMaterial().first
-                val out = AiService.ask(Psych.buildFollowupPrompt(material, focus, name, analysis, qa, q), provider, model)
+                val out = AiService.ask(Psych.buildFollowupPrompt(material, focus, name, analysis, qa, q), provider, model, "analizar")
                 if (!AiService.isError(out)) AnalysisStore.saveQuestion(jid, focus, q, out)
                 out
             }

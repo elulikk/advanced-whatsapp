@@ -173,8 +173,9 @@ private fun AppNav(pendingRoute: String?, onRouteOpened: () -> Unit) {
         }
         composable("link") { LinkScreen(onBack = { nav.popBackStack() }) }
         composable("settings") {
-            SettingsScreen(onBack = { nav.popBackStack() }, onExtras = { nav.navigate("extras/home") }, onPrivacy = { nav.navigate("privacy") }, onAbout = { nav.navigate("about") })
+            SettingsScreen(onBack = { nav.popBackStack() }, onExtras = { nav.navigate("extras/home") }, onPrivacy = { nav.navigate("privacy") }, onAbout = { nav.navigate("about") }, onAiUsage = { nav.navigate("ai-usage") })
         }
+        composable("ai-usage") { UsageScreen(onBack = { nav.popBackStack() }) }
         composable("privacy") { PrivacyScreen(onBack = { nav.popBackStack() }) }
         composable("about") { AboutScreen(onBack = { nav.popBackStack() }, onLogs = { nav.navigate("logs") }) }
         composable("logs") { LogScreen(onBack = { nav.popBackStack() }) }

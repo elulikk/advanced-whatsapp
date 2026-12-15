@@ -51,17 +51,27 @@ object ImageReader {
         Prefs.putString("auto_read_failed", (failedIds() + id).distinct().takeLast(FAILED_KEEP).joinToString(","))
     }
 
-    /** Lectura automática de una foto recién descargada o enviada. No hace nada si el ajuste está apagado (por defecto). */
+    private fun autoAi() = Prefs.autoReadImages && available()
+    private fun autoLocal() = Prefs.autoOcr && LocalOcr.available
+
+    /**
+     * Lectura automática de una foto recién descargada o enviada: con IA si está activada y, si no, solo el texto en el
+     * celular. No hace nada con los dos ajustes apagados (por defecto).
+     */
     fun autoEnqueue(id: String): Boolean {
-        if (!Prefs.autoReadImages || !available()) return false
+        val ai = autoAi()
+        if (!ai && !autoLocal()) return false
         synchronized(inFlight) { if (id in failedIds()) return false }
-        return enqueue(id, auto = true)
+        return enqueue(id, auto = true, local = !ai)
     }
 
-    /** Lectura pedida con el botón de la burbuja (o «Rehacer»): también reintenta las que fallaron. */
-    fun readNow(id: String) = enqueue(id, auto = false)
+    /** Lectura con IA pedida con el botón de la burbuja (o «Rehacer»): también reintenta las que fallaron. */
+    fun readNow(id: String) = enqueue(id, auto = false, local = false)
 
-    private fun enqueue(id: String, auto: Boolean): Boolean {
+    /** Solo el texto, sin IA (botón «Leer texto»). */
+    fun readTextNow(id: String) = enqueue(id, auto = false, local = true)
+
+    private fun enqueue(id: String, auto: Boolean, local: Boolean): Boolean {
         synchronized(inFlight) {
             if (!inFlight.add(id)) return false
         }
@@ -70,11 +80,19 @@ object ImageReader {
         workers.execute {
             try {
                 // Ajuste apagado mientras esperaba en la cola: se descarta (solo las automáticas)
-                if (auto && !Prefs.autoReadImages) return@execute
+                if (auto && !(if (local) Prefs.autoOcr else Prefs.autoReadImages)) return@execute
                 val m = Db.getMessage(id) ?: return@execute
                 val file = m.mediaPath?.let { File(it) }?.takeIf { it.isFile }
                     ?: throw IllegalStateException("La imagen no está descargada")
-                if (!auto || (m.imageDesc.isNullOrBlank() && m.imageOcr.isNullOrBlank())) {
+                if (local) {
+                    if (auto && !m.imageOcr.isNullOrBlank()) return@execute
+                    val text = LocalOcr.read(file)
+                    when {
+                        text.isNotEmpty() -> Db.setImageRead(id, m.imageDesc.orEmpty(), text)
+                        auto -> markFailed(id)   // sin texto: que no la vuelva a leer en cada arranque
+                        else -> throw IllegalStateException("No se encontró texto en la imagen")
+                    }
+                } else if (!auto || (m.imageDesc.isNullOrBlank() && m.imageOcr.isNullOrBlank())) {
                     val (desc, ocr) = read(file)
                     Db.setImageRead(id, desc, ocr)
                 }
@@ -92,7 +110,7 @@ object ImageReader {
 
     /** Encola las fotos recientes ya descargadas y sin leer. Una vez por arranque, o de nuevo con [force]. */
     fun backlogOnce(force: Boolean = false) {
-        if (!Prefs.autoReadImages || !available()) return
+        if (!autoAi() && !autoLocal()) return
         if (!force && !backlogDone.compareAndSet(false, true)) return
         workers.execute {
             try {
