@@ -1,0 +1,3 @@
+#!/bin/sh
+# Después de cada commit: zip de Advanced WhatsApp para instalar a mano (ver tools/zip_de_commit.sh)
+sh tools/zip_de_commit.sh

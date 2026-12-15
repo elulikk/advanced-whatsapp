@@ -2,3 +2,6 @@
 *.bat text eol=crlf
 *.ico binary
 *.png binary
+# Scripts de sh (hooks de Git): saltos de linea de Unix
+*.sh text eol=lf
+tools/git-hooks/* text eol=lf

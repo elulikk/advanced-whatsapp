@@ -246,10 +246,14 @@ def test_sin_github_devuelve_error(repos):
     assert "GitHub" in e.error and not e.hay_nueva
 
 
-def test_sin_git_devuelve_error(tmp_path):
+def test_sin_git_busca_en_el_zip_de_github(tmp_path, monkeypatch):
+    """Sin Git ya no es un error: se consulta GitHub por HTTP (ver test_actualizador_sin_git.py)."""
     escribir(tmp_path, "1.0.0")
-    e = Actualizador(str(tmp_path), "1.0.0", "").buscar()
-    assert e.error and not e.hay_nueva
+    act = Actualizador(str(tmp_path), "1.0.0", "")
+    monkeypatch.setattr(act, "tiene_git", lambda: False)
+    monkeypatch.setattr(act, "_http_texto", lambda url: 'APP_VERSION = "1.0.0"\n')
+    e = act.buscar()
+    assert e.origen == "github-zip" and not e.error and not e.hay_nueva
 
 
 # ─── Dependencias ─────────────────────────────────────────────────────────────

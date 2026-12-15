@@ -12,3 +12,7 @@ android/app/build/
 android/app/.cxx/
 android/app/libnode/
 android/local.properties
+
+# Capturas de la interfaz (tools/capturas_ui.py) y commit instalado sin Git (app/actualizador.py)
+capturas/
+.commit_instalado

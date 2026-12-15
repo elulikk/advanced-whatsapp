@@ -7,7 +7,10 @@ Lo usa ui/dialogo_actualizar.py. Sin interfaz: todo se informa por el callback `
 Es para la app que corre desde la carpeta del proyecto (pythonw main.py, la que instala INSTALAR_DEPENDENCIAS.bat).
 La versión empaquetada (Setup .exe) se sigue actualizando con los releases de GitHub: ver app/updater.py.
 
-De dónde sale la versión nueva: GitHub (`main`) con Git. No pide usuario ni clave: si hace falta, falla y sigue.
+De dónde sale la versión nueva: GitHub (`main`) con Git. Si la carpeta no vino con Git (se bajó como zip) o la PC
+no tiene Git, como ERIK: se baja el zip de `main` y se copia encima solo lo que cambió, guardando lo reemplazado para
+volver todo atrás si algo no se puede escribir. El commit instalado así queda en `.commit_instalado`.
+No pide usuario ni clave: si hace falta, falla y sigue.
 
 Cómo actualiza, en orden: baja → prepara una copia aparte → instala dependencias si cambiaron → revisa que la copia
 arranque (compila, importa todo y chequea el gateway) → recién ahí toca la carpeta de la app. Si algo falla antes,
@@ -37,6 +40,10 @@ PROJECT_ROOT = BASE_DIR
 RAMA = "main"
 REMOTA = f"origin/{RAMA}"
 REPO_URL = "https://github.com/elulikk/advanced-whatsapp"
+ZIP_URL = f"https://codeload.github.com/elulikk/advanced-whatsapp/zip/refs/heads/{RAMA}"
+RAW_URL = f"https://raw.githubusercontent.com/elulikk/advanced-whatsapp/{RAMA}"
+API_COMMIT_URL = f"https://api.github.com/repos/elulikk/advanced-whatsapp/commits/{RAMA}"
+MARCA_COMMIT = ".commit_instalado"     # sin Git: el commit de GitHub que se instaló con el zip
 BAT_EMERGENCIA = "ACTUALIZAR_ADVANCEDWHATSAPP.bat"
 PARAMETRO_REINICIO = "--esperar-pid="   # main.py espera a que termine ese proceso antes de arrancar
 
@@ -100,7 +107,17 @@ def leer_head(raiz: str = PROJECT_ROOT) -> str:
     return ""
 
 
+def leer_marca(raiz: str = PROJECT_ROOT) -> str:
+    """Sin Git: el commit que se instaló con el zip (o "" si nunca se actualizó así)."""
+    try:
+        with open(os.path.join(raiz, MARCA_COMMIT), encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
 COMMIT_AL_ARRANCAR = leer_head()
+MARCA_AL_ARRANCAR = leer_marca()
 
 
 @dataclass(frozen=True)
@@ -345,8 +362,7 @@ class Actualizador:
         self.cancelar.clear()
         en_carpeta = version_en_carpeta(self.raiz)
         if not self.tiene_git():
-            return Estado(self.instalada, en_carpeta, error="Esta carpeta no vino de GitHub (o no hay Git): no hay de "
-                                                            "dónde bajar la versión nueva.")
+            return self._buscar_sin_git(en_carpeta)
         try:
             falta = bool(self.commit_abierto) and self._head() != self.commit_abierto
             self._traer_de_github()
@@ -368,6 +384,8 @@ class Actualizador:
     def actualizar(self, avisar: Avisar) -> Resultado:
         """Deja la versión nueva en la carpeta. Lanza ErrorActualizacion o Cancelada; la app no se reinicia acá."""
         self.cancelar.clear()
+        if not self.tiene_git():
+            return self._actualizar_sin_git(avisar)
         trabajo = tempfile.mkdtemp(prefix="advancedwhatsapp_actualizar_")
         copia = os.path.join(trabajo, "copia")
         zip_nuevo = os.path.join(trabajo, "advancedwhatsapp.zip")
@@ -408,6 +426,144 @@ class Actualizador:
     def _seguir(self):
         if self.cancelar.is_set():
             raise Cancelada()
+
+    # ─── Sin Git: el zip de GitHub ────────────────────────────────────────────
+
+    @staticmethod
+    def _http_texto(url: str) -> str:
+        import requests
+        try:
+            r = requests.get(url, timeout=20, headers={"User-Agent": "AdvancedWhatsapp-actualizador"})
+        except requests.RequestException as e:
+            raise ErrorActualizacion(f"No se pudo conectar con GitHub: {e}") from e
+        if r.status_code != 200:
+            raise ErrorActualizacion(f"GitHub respondió {r.status_code} al pedir {url.rsplit('/', 1)[-1]}")
+        return r.text
+
+    def _commit_de_github(self) -> str:
+        """El último commit de main según la API de GitHub ("" si no responde: se compara solo la versión)."""
+        try:
+            return json.loads(self._http_texto(API_COMMIT_URL)).get("sha", "")
+        except (ErrorActualizacion, ValueError) as e:
+            _log(f"No se pudo leer el último commit de GitHub: {e}")
+            return ""
+
+    def _buscar_sin_git(self, en_carpeta: str) -> Estado:
+        try:
+            nueva = leer_version(self._http_texto(f"{RAW_URL}/app/config.py"))
+            if not nueva:
+                raise ErrorActualizacion("GitHub no devolvió la versión publicada.")
+            marca = leer_marca(self.raiz)
+            falta = (tupla_version(en_carpeta) != tupla_version(self.instalada)) or (
+                self.raiz == PROJECT_ROOT and marca != MARCA_AL_ARRANCAR)
+            sha = self._commit_de_github() if marca else ""
+            hay = tupla_version(nueva) > tupla_version(en_carpeta) or bool(marca and sha and sha != marca)
+            if not hay:
+                return Estado(self.instalada, en_carpeta, False, falta, "github-zip")
+            try:
+                with open(os.path.join(self.raiz, "CHANGELOG.md"), encoding="utf-8") as f:
+                    changelog_actual = f.read()
+            except OSError:
+                changelog_actual = ""
+            return Estado(self.instalada, nueva, True, False, "github-zip",
+                          novedades_desde(self._http_texto(f"{RAW_URL}/CHANGELOG.md"), changelog_actual))
+        except (ErrorActualizacion, Cancelada) as e:
+            return Estado(self.instalada, en_carpeta, False, False, error=str(e) or "Se canceló la búsqueda.")
+
+    def _bajar_zip(self, destino: str, avisar: Avisar) -> None:
+        import requests
+        try:
+            with requests.get(ZIP_URL, stream=True, timeout=30,
+                              headers={"User-Agent": "AdvancedWhatsapp-actualizador"}) as r:
+                if r.status_code != 200:
+                    raise ErrorActualizacion(f"GitHub respondió {r.status_code} al bajar la versión nueva.")
+                total = int(r.headers.get("Content-Length") or 0)
+                hecho = 0
+                with open(destino, "wb") as f:
+                    for pedazo in r.iter_content(256 * 1024):
+                        self._seguir()
+                        f.write(pedazo)
+                        hecho += len(pedazo)
+                        avisar(PASO_BAJAR, min(0.95, hecho / total) if total else None,
+                               f"Bajando… {hecho / 1_048_576:.1f} MB")
+        except requests.RequestException as e:
+            raise ErrorActualizacion(f"No se pudo bajar la versión nueva de GitHub: {e}") from e
+
+    def _actualizar_sin_git(self, avisar: Avisar) -> Resultado:
+        trabajo = tempfile.mkdtemp(prefix="advancedwhatsapp_actualizar_")
+        zip_nuevo = os.path.join(trabajo, "advancedwhatsapp.zip")
+        extraido = os.path.join(trabajo, "extraido")
+        try:
+            avisar(PASO_BAJAR, 0.0, "Conectando con GitHub…")
+            self._bajar_zip(zip_nuevo, avisar)
+            try:
+                with zipfile.ZipFile(zip_nuevo) as zf:
+                    sha = (zf.comment or b"").decode("ascii", "ignore").strip()   # GitHub deja el commit acá
+            except (OSError, zipfile.BadZipFile) as e:
+                raise ErrorActualizacion(f"No se pudo abrir lo que se bajó: {e}") from e
+            self._descomprimir(zip_nuevo, extraido)
+            raices = [os.path.join(extraido, d) for d in os.listdir(extraido)]
+            copia = raices[0] if len(raices) == 1 and os.path.isdir(raices[0]) else extraido
+            version = version_en_carpeta(copia)
+            if not version or not os.path.isfile(os.path.join(copia, "main.py")):
+                raise ErrorActualizacion("La copia bajada está incompleta.")
+            avisar(PASO_BAJAR, 1.0, f"Advanced WhatsApp {version} bajada")
+
+            instalo = self._dependencias(copia, avisar)
+            self._revisar(copia, avisar, instalo)
+
+            self._seguir()
+            avisar(PASO_INSTALAR, None, "Copiando los archivos que cambiaron…")
+            cambiados = self._aplicar_copia(copia, trabajo)
+            if sha:
+                try:
+                    with open(os.path.join(self.raiz, MARCA_COMMIT), "w", encoding="utf-8") as f:
+                        f.write(sha)
+                except OSError as e:
+                    _log(f"No se pudo guardar el commit instalado: {e}")
+            avisar(PASO_INSTALAR, 1.0, f"Advanced WhatsApp {version} instalada ({cambiados} archivos)")
+            _log(f"Advanced WhatsApp {self.instalada} a {version} sin Git ({sha[:8] or 'commit desconocido'}).")
+            return Resultado(version, "github-zip")
+        except (ErrorActualizacion, Cancelada):
+            raise
+        except Exception as e:
+            _log(f"Error inesperado: {e}")
+            raise ErrorActualizacion(f"Error inesperado: {e}", emergencia=True) from e
+        finally:
+            shutil.rmtree(trabajo, ignore_errors=True)
+
+    def _aplicar_copia(self, copia: str, trabajo: str) -> int:
+        """Copia encima solo lo que cambió; si algo no se puede escribir, vuelve todo atrás. Devuelve cuántos copió."""
+        respaldo = os.path.join(trabajo, "respaldo")
+        hechos: list = []
+        try:
+            for relativo in _archivos_de(copia):
+                origen, destino = os.path.join(copia, relativo), os.path.join(self.raiz, relativo)
+                if os.path.isfile(destino):
+                    if _iguales(origen, destino):
+                        continue
+                    guardado = os.path.join(respaldo, relativo)
+                    os.makedirs(os.path.dirname(guardado), exist_ok=True)
+                    shutil.copy2(destino, guardado)
+                os.makedirs(os.path.dirname(destino), exist_ok=True)
+                hechos.append(relativo)
+                shutil.copyfile(origen, destino)
+        except OSError as e:
+            self._volver_atras(hechos, respaldo)
+            raise ErrorActualizacion(f"No se pudo escribir en la carpeta de Advanced WhatsApp: {e}. "
+                                     "Quedó como estaba.", emergencia=True) from e
+        return len(hechos)
+
+    def _volver_atras(self, hechos: list, respaldo: str) -> None:
+        for relativo in hechos:
+            destino, guardado = os.path.join(self.raiz, relativo), os.path.join(respaldo, relativo)
+            try:
+                if os.path.isfile(guardado):
+                    shutil.copy2(guardado, destino)
+                elif os.path.isfile(destino):
+                    os.remove(destino)
+            except OSError as e:
+                _log(f"No se pudo volver atrás {relativo}: {e}")
 
     def _descomprimir(self, archivo: str, destino: str) -> None:
         try:
@@ -554,6 +710,22 @@ def _version_instalada(paquete: str) -> str:
         return importlib.metadata.version(paquete)
     except importlib.metadata.PackageNotFoundError:
         return ""
+
+
+def _archivos_de(carpeta: str):
+    """Los archivos de la versión bajada, sin lo que dejó la revisión (bytecode, datos de prueba, informe de pip)."""
+    for actual, subcarpetas, archivos in os.walk(carpeta):
+        subcarpetas[:] = [s for s in subcarpetas if s not in ("__pycache__", "_datos_revision", ".git", "node_modules")]
+        for nombre in archivos:
+            if nombre != "pip_informe.json":
+                yield os.path.relpath(os.path.join(actual, nombre), carpeta)
+
+
+def _iguales(a: str, b: str) -> bool:
+    if os.path.getsize(a) != os.path.getsize(b):
+        return False
+    with open(a, "rb") as fa, open(b, "rb") as fb:
+        return fa.read() == fb.read()
 
 
 def _existe_modulo(raiz: str, modulo: str) -> bool:
