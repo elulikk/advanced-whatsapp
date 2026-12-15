@@ -142,6 +142,104 @@ object Tags {
         return id
     }
 
+    /** Cambia nombre, forma, color y letra de un tag (lo demás —vencimiento, efectos de la PC— se conserva). */
+    fun update(id: Long, name: String, shape: String, color: Long, text: String) {
+        Db.raw().execSQL(
+            "UPDATE tags SET name = ?, shape = ?, color = ?, text = ? WHERE id = ?",
+            arrayOf(name.trim().ifEmpty { "Tag" }, shape, hex(color), text.take(2), id),
+        )
+        changed()
+    }
+
+    // ── Copias de seguridad y sincronización: mismo formato que _collect_tags/_apply_tags de app/backup_sections.py ──
+
+    /** Columnas de `tags` que viajan en las copias (TAG_FIELDS de la PC); las que Android no usa se conservan igual. */
+    val BACKUP_FIELDS = listOf(
+        "name", "shape", "color", "text", "text_color", "expire_mode", "expire_value", "expire_business",
+        "fx_bg", "fx_bg_strength", "fx_text", "fx_header", "fx_row", "fx_name",
+    )
+    private val INT_FIELDS = setOf("expire_value", "expire_business", "fx_bg_strength")
+
+    fun backupCollect(): Map<String, Any?> {
+        val out = LinkedHashMap<String, Any?>()
+        val names = HashMap<Long, String>()
+        val d = Db.raw()
+        d.rawQuery("SELECT id, ${BACKUP_FIELDS.joinToString(",")} FROM tags ORDER BY sort_order, id", null).use { c ->
+            var i = 0
+            while (c.moveToNext()) {
+                val low = c.getString(1).orEmpty().trim().lowercase()
+                if (low.isEmpty()) { i++; continue }
+                names[c.getLong(0)] = low
+                val row = LinkedHashMap<String, Any?>()
+                BACKUP_FIELDS.forEachIndexed { n, f -> row[f] = if (f in INT_FIELDS) c.getInt(n + 1) else c.getString(n + 1).orEmpty() }
+                row["order"] = i++
+                out["tag:$low"] = row
+            }
+        }
+        d.rawQuery("SELECT chat_jid, tag_id, assigned_at FROM chat_tags", null).use { c ->
+            while (c.moveToNext()) {
+                val low = names[c.getLong(1)] ?: continue
+                out["assign:${c.getString(0)}|$low"] = mapOf("at" to c.getLong(2))
+            }
+        }
+        return out
+    }
+
+    fun backupApply(changes: Map<String, Any?>): Set<String> {
+        val done = HashSet<String>()
+        val d = Db.raw()
+        val existing = HashMap<String, Long>()
+        d.rawQuery("SELECT id, name FROM tags", null).use { c ->
+            while (c.moveToNext()) existing[c.getString(1).orEmpty().trim().lowercase()] = c.getLong(0)
+        }
+        val orders = ArrayList<Pair<Int, Long>>()
+        for ((key, value) in changes) {
+            if (!key.startsWith("tag:")) continue
+            val low = key.removePrefix("tag:")
+            if (value == null) {
+                existing.remove(low)?.let {
+                    d.execSQL("DELETE FROM chat_tags WHERE tag_id = ?", arrayOf(it))
+                    d.execSQL("DELETE FROM tags WHERE id = ?", arrayOf(it))
+                }
+                done += key
+                continue
+            }
+            val m = value as? Map<*, *> ?: continue
+            val cols = BACKUP_FIELDS.filter { m.containsKey(it) }
+            val args = cols.map { f -> if (f in INT_FIELDS) ((m[f] as? Number)?.toInt() ?: 0) else (m[f] as? String).orEmpty() }
+            val id = existing[low]
+            if (id != null) {
+                if (cols.isNotEmpty()) d.execSQL("UPDATE tags SET ${cols.joinToString(",") { "$it = ?" }} WHERE id = ?", (args + id).toTypedArray())
+            } else {
+                val all = if ("name" in cols) cols else listOf("name") + cols
+                val vals = if ("name" in cols) args else listOf(low) + args
+                d.execSQL(
+                    "INSERT INTO tags (${all.joinToString(",")}, sort_order, created_at) VALUES (${all.joinToString(",") { "?" }}, 0, ?)",
+                    (vals + (System.currentTimeMillis() / 1000)).toTypedArray(),
+                )
+                existing[low] = d.rawQuery("SELECT last_insert_rowid()", null).use { it.moveToFirst(); it.getLong(0) }
+            }
+            (m["order"] as? Number)?.let { orders += it.toInt() to existing.getValue(low) }
+            done += key
+        }
+        orders.forEach { (o, id) -> d.execSQL("UPDATE tags SET sort_order = ? WHERE id = ?", arrayOf(o, id)) }
+        for ((key, value) in changes) {
+            if (!key.startsWith("assign:") || '|' !in key) continue
+            val jid = key.removePrefix("assign:").substringBeforeLast('|')
+            val id = existing[key.substringAfterLast('|')]
+            if (value == null) {
+                if (id != null) d.execSQL("DELETE FROM chat_tags WHERE chat_jid = ? AND tag_id = ?", arrayOf(jid, id))
+                done += key
+            } else if (id != null && value is Map<*, *>) {
+                val at = (value["at"] as? Number)?.toLong()?.takeIf { it > 0 } ?: (System.currentTimeMillis() / 1000)
+                d.execSQL("INSERT OR REPLACE INTO chat_tags (chat_jid, tag_id, assigned_at) VALUES (?,?,?)", arrayOf(jid, id, at))
+                done += key
+            }
+        }
+        if (done.isNotEmpty()) changed()
+        return done
+    }
+
     fun delete(id: Long) {
         Db.raw().execSQL("DELETE FROM chat_tags WHERE tag_id = ?", arrayOf(id))
         Db.raw().execSQL("DELETE FROM tags WHERE id = ?", arrayOf(id))

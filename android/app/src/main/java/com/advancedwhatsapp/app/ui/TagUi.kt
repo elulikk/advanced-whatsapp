@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -129,6 +130,7 @@ fun TagsDialog(jid: String, onDismiss: () -> Unit) {
     var all by remember { mutableStateOf(Tags.list()) }
     var mine by remember { mutableStateOf(Tags.forChat(jid).map { it.id }.toSet()) }
     var creating by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Tag?>(null) }
     var confirmDelete by remember { mutableStateOf<Tag?>(null) }
     fun reload() = scope.launch(Dispatchers.IO) {
         val l = Tags.list()
@@ -152,6 +154,7 @@ fun TagsDialog(jid: String, onDismiss: () -> Unit) {
                         Checkbox(checked = t.id in mine, onCheckedChange = null, modifier = Modifier.padding(end = 8.dp))
                         TagShape(t, 20.dp)
                         Text(t.name, modifier = Modifier.padding(start = 10.dp).weight(1f), maxLines = 1)
+                        IconButton(onClick = { editing = t }) { Icon(Icons.Default.Edit, "Editar el tag ${t.name}", tint = com.advancedwhatsapp.app.ui.C.text3) }
                         IconButton(onClick = { confirmDelete = t }) { Icon(Icons.Default.Delete, "Borrar el tag ${t.name}", tint = com.advancedwhatsapp.app.ui.C.text3) }
                     }
                 }
@@ -162,6 +165,12 @@ fun TagsDialog(jid: String, onDismiss: () -> Unit) {
             }
         },
     )
+    editing?.let { t ->
+        NewTagDialog(initial = t, onDismiss = { editing = null }) { name, shape, color, text ->
+            editing = null
+            scope.launch(Dispatchers.IO) { Tags.update(t.id, name, shape, color, text); reload() }
+        }
+    }
     if (creating) NewTagDialog(onDismiss = { creating = false }) { name, shape, color, text ->
         creating = false
         scope.launch(Dispatchers.IO) {
@@ -183,14 +192,14 @@ fun TagsDialog(jid: String, onDismiss: () -> Unit) {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun NewTagDialog(onDismiss: () -> Unit, onCreate: (String, String, Long, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var text by remember { mutableStateOf("") }
-    var shape by remember { mutableStateOf("circle") }
-    var color by remember { mutableStateOf(Tags.COLORS[0]) }
+private fun NewTagDialog(initial: Tag? = null, onDismiss: () -> Unit, onCreate: (String, String, Long, String) -> Unit) {
+    var name by remember { mutableStateOf(initial?.name.orEmpty()) }
+    var text by remember { mutableStateOf(initial?.text.orEmpty()) }
+    var shape by remember { mutableStateOf(initial?.shape ?: "circle") }
+    var color by remember { mutableStateOf(initial?.color ?: Tags.COLORS[0]) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nuevo tag") },
+        title = { Text(if (initial == null) "Nuevo tag" else "Editar tag") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(name, { name = it.take(24) }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -216,7 +225,7 @@ private fun NewTagDialog(onDismiss: () -> Unit, onCreate: (String, String, Long,
                 }
             }
         },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name, shape, color, text) }) { Text("Crear") } },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name, shape, color, text) }) { Text(if (initial == null) "Crear" else "Guardar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
     )
 }

@@ -3,6 +3,7 @@ package com.advancedwhatsapp.app.gateway
 import com.advancedwhatsapp.app.BuildConfig
 import com.advancedwhatsapp.app.data.logged
 import com.advancedwhatsapp.app.data.AwLog
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -11,10 +12,12 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.net.ConnectivityManager
 import android.net.Network
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.Process
@@ -34,6 +37,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -47,6 +52,17 @@ class GatewayService : Service() {
     private val webhook = WebhookServer()
     private var wakeLock: PowerManager.WakeLock? = null
     private var bound = false
+    @Volatile private var screenOn = true
+    private val wake = Channel<Unit>(Channel.CONFLATED)   // despierta al vigilante (pantalla, despertador)
+    private var watchingScreen = false
+
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            screenOn = intent?.action == Intent.ACTION_SCREEN_ON
+            applyPower()
+            wake.trySend(Unit)
+        }
+    }
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) = Unit
@@ -96,7 +112,13 @@ class GatewayService : Service() {
         scope.launch { logged("GatewayService") { Db.recomputeUnread(); Notifier.sync() } }
         runCatching { webhook.start() }.onFailure { AwLog.e(TAG, "No se pudo abrir el webhook", it) }
         bindNode()
-        applyWakeLock()
+        running = this
+        screenOn = getSystemService(PowerManager::class.java).isInteractive
+        logged("GatewayService") {
+            registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) })
+            watchingScreen = true
+        }
+        applyPower()
         logged("GatewayService") {
             getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
             watchingNetwork = true
@@ -121,17 +143,23 @@ class GatewayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_APPLY_SETTINGS) applyWakeLock()
+        when (intent?.action) {
+            ACTION_APPLY_SETTINGS -> applyPower()
+            ACTION_POWER_ALARM -> onPowerAlarm()
+        }
         return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if (running === this) running = null
         if (watchingNetwork) logged("GatewayService") { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }
         scope.cancel()
         webhook.stop()
         if (bound) runCatching { unbindService(connection) }   // esperable: el servicio ya se había desvinculado
+        if (watchingScreen) logged("GatewayService") { unregisterReceiver(screen) }
+        logged("GatewayService") { alarmManager().cancel(alarmIntent()) }
         wakeLock?.takeIf { it.isHeld }?.release()
         super.onDestroy()
     }
@@ -147,8 +175,42 @@ class GatewayService : Service() {
         bindNode()
     }
 
+    private fun alarmManager() = getSystemService(AlarmManager::class.java)
+
+    private fun alarmIntent() = PendingIntent.getBroadcast(
+        this, 7, Intent(this, PowerAlarm::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** Aplica el modo de batería: el wakelock (según la pantalla) y el despertador de «Equilibrado». */
+    private fun applyPower() {
+        applyWakeLock()
+        logged("GatewayService") {
+            if (Power.usesAlarm(Prefs.powerMode)) scheduleAlarm() else alarmManager().cancel(alarmIntent())
+        }
+    }
+
+    private fun scheduleAlarm() {
+        val am = alarmManager()
+        val at = SystemClock.elapsedRealtime() + Power.ALARM_EVERY_MS
+        // Sin el permiso de alarmas exactas (Android 12+) se usa la inexacta, que también despierta en reposo
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, alarmIntent())
+        else am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, alarmIntent())
+    }
+
+    fun onPowerAlarm() {
+        scope.launch { powerBurst() }
+    }
+
+    /** Llegó el despertador (el receptor ya retiene el procesador 20 segundos): se revisa la conexión y se agenda el próximo. */
+    private suspend fun powerBurst() {
+        if (Prefs.powerMode != PowerMode.Balanced) return
+        wake.trySend(Unit)
+        if (AppState.connection.value.status != "connected") logged("GatewayService") { GatewayClient.post("/reconnect-now") }
+        applyPower()
+    }
+
     private fun applyWakeLock() {
-        if (Prefs.keepCpuAwake) {
+        if (Power.holdsWakeLock(Prefs.powerMode, screenOn)) {
             if (wakeLock == null) {
                 wakeLock = getSystemService(PowerManager::class.java)
                     .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "advancedwhatsapp:conexion")
@@ -180,7 +242,7 @@ class GatewayService : Service() {
                 }
             }
             val st = AppState.connection.value.status
-            delay(if (st == "connected" || st == "paused") 30_000 else 4_000)
+            withTimeoutOrNull(Power.watchdogDelay(st, screenOn)) { wake.receive() }
         }
     }
 
@@ -226,6 +288,10 @@ class GatewayService : Service() {
 
     companion object {
         const val ACTION_APPLY_SETTINGS = "aplicar_ajustes"
+        const val ACTION_POWER_ALARM = "despertador"
+
+        /** El servicio en marcha (para que el despertador no tenga que arrancarlo de nuevo desde segundo plano). */
+        @Volatile var running: GatewayService? = null
         private const val NOTIFICATION_ID = 1
         private const val WATCHDOG_MAX_FAILURES = 15
         private const val TAG = "GatewayService"

@@ -151,7 +151,7 @@ fun BackupSettings() {
 
     Text("Copias y sincronización", color = C.ember, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
     Text(
-        "Una copia cifrada (.awbackup) guarda tus chats, nombres y notas de contactos, chats bloqueados, stickers, mensajes programados y " +
+        "Una copia cifrada (.awbackup) guarda tus chats, nombres y notas de contactos, tags, chats bloqueados, stickers, mensajes programados y " +
             "ajustes. El mismo archivo se restaura en Advanced WhatsApp de la PC, y al revés. Las claves de IA solo se incluyen si lo elegís.",
         color = C.text2, fontSize = 13.sp,
     )

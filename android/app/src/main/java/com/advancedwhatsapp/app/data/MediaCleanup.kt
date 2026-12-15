@@ -102,6 +102,10 @@ object MediaCleanup {
         return chosen.values.sortedBy { it.timestamp }
     }
 
+    /** Lo que se puede borrar de un chat ([jid] null = todos) y de un tipo ([type] null = todos). Pura. */
+    fun select(entries: List<Entry>, jid: String?, type: String?): List<Entry> =
+        entries.filter { it.removable && (jid == null || it.jid == jid) && (type == null || it.type == type) }.sortedBy { it.timestamp }
+
     /** Borra los archivos y deja el mensaje sin ruta (se vuelve a bajar al abrirlo). Bloqueante. */
     fun apply(candidates: List<Entry>): Result {
         var freed = 0L

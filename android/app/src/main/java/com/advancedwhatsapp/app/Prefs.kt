@@ -91,6 +91,11 @@ object Prefs {
         get() = p.getBoolean("keep_cpu", true)
         set(v) = p.edit().putBoolean("keep_cpu", v).apply()
 
+    /** Modo de batería de la conexión. Sin elegir, vale lo de siempre (Instantáneo; Ahorro si ya había apagado «mantener despierto»). */
+    var powerMode: com.advancedwhatsapp.app.gateway.PowerMode
+        get() = com.advancedwhatsapp.app.gateway.Power.resolve(p.getString("power_mode", null), keepCpuAwake)
+        set(v) = p.edit().putString("power_mode", v.key).putBoolean("keep_cpu", v == com.advancedwhatsapp.app.gateway.PowerMode.Instant).apply()
+
     /** Transcribir solas las notas de voz que llegan y las que mando (necesita clave de Groq u OpenAI). */
     var autoTranscribe: Boolean
         get() = p.getBoolean("auto_transcribe", true)

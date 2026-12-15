@@ -22,6 +22,7 @@ object BackupSections {
         val reg = Backup::register
         reg(Section("chat_names", "Nombres de contactos", { chatColumn("custom_name") }, { applyChatColumn("custom_name", it) }, order = 10))
         reg(Section("chat_notes", "Notas de contactos", { chatColumn("notes") }, { applyChatColumn("notes", it) }, order = 11))
+        reg(Section("tags", "Tags de chats", Tags::backupCollect, Tags::backupApply, order = 20))
         reg(Section("chat_locks", "Chats bloqueados", this::collectLocks, this::applyLocks, order = 30))
         reg(
             Section(

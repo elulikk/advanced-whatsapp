@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Para instalar los APK que llegan por WhatsApp (el usuario igual tiene que habilitarlo una vez) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -96,6 +97,8 @@
             android:name=".gateway.NodeService"
             android:exported="false"
             android:process=":node" />
+
+        <receiver android:name=".gateway.PowerAlarm" android:exported="false" />
 
         <receiver android:name=".gateway.BootReceiver" android:exported="true">
             <intent-filter>

@@ -2,6 +2,13 @@
 
 Tiniebla Studio — San Martín de los Andes, Argentina
 
+## 0.6.29
+
+- Tags: ahora podés editar el nombre, la forma y el color de un tag (el lápiz en «Poner tags»), y entran en las copias de seguridad y en la sincronización con la PC.
+- Modo de batería en Ajustes › Conexión: «Instantáneo» (como hasta ahora, sigue por defecto), «Equilibrado» (con la pantalla apagada deja dormir el procesador y lo despierta 20 segundos cada 5 minutos) y «Ahorro» (nunca lo mantiene despierto). Cada uno explica qué ganás y qué perdés.
+  Con la pantalla apagada y la conexión estable, además, el vigilante revisa cada 2 minutos en vez de cada 30 segundos.
+- Almacenamiento (Ajustes): cuánto ocupa cada tipo de archivo y cada chat, y borrar fotos, videos, audios o documentos de un chat o de todos, siempre con confirmación (los mensajes quedan y el archivo se vuelve a bajar al abrirlo).
+
 ## 0.6.28
 
 - Estados: ahora también podés publicar o programar un video (hasta 64 MB), con su texto.

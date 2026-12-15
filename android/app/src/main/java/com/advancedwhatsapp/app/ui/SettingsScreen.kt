@@ -54,6 +54,7 @@ import com.advancedwhatsapp.app.data.Actions
 import com.advancedwhatsapp.app.data.ChatLock
 import com.advancedwhatsapp.app.data.Organization
 import com.advancedwhatsapp.app.gateway.GatewayService
+import com.advancedwhatsapp.app.gateway.PowerMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -61,7 +62,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onExtras: () -> Unit = {}, onPrivacy: () -> Unit = {}, onAbout: () -> Unit = {}, onAiUsage: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit, onExtras: () -> Unit = {}, onPrivacy: () -> Unit = {}, onAbout: () -> Unit = {}, onAiUsage: () -> Unit = {}, onStorage: () -> Unit = {}) {
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
     val conn by AppState.connection.collectAsStateWithLifecycle()
@@ -69,7 +70,7 @@ fun SettingsScreen(onBack: () -> Unit, onExtras: () -> Unit = {}, onPrivacy: () 
     var notifications by remember { mutableStateOf(Prefs.notifications) }
     var notifyGroups by remember { mutableStateOf(Prefs.notifyGroups) }
     var haptics by remember { mutableStateOf(Prefs.haptics) }
-    var keepCpu by remember { mutableStateOf(Prefs.keepCpuAwake) }
+    var powerMode by remember { mutableStateOf(Prefs.powerMode) }
     var autoTranscribe by remember { mutableStateOf(Prefs.autoTranscribe) }
     var provider by remember { mutableStateOf(Prefs.provider) }
     var lockDialog by remember { mutableStateOf("") }   // "new", "change" (pide la actual y luego la nueva), "remove"
@@ -201,12 +202,15 @@ fun SettingsScreen(onBack: () -> Unit, onExtras: () -> Unit = {}, onPrivacy: () 
                 ) { Text(if (ChatLock.revealed) "Volver a ocultar los chats ocultos" else "Mostrar chats ocultos") }
             }
 
-            Section("Segundo plano")
-            Toggle("Mantener la conexión siempre activa (mensajes al instante, usa más batería)", keepCpu) {
-                keepCpu = it
-                Prefs.keepCpuAwake = it
+            OutlinedButton(onClick = onStorage, modifier = Modifier.fillMaxWidth()) { Text("Almacenamiento: qué ocupa cada chat") }
+
+            Section("Conexión")
+            Selector("Modo de batería", powerMode.key, PowerMode.entries.map { it.key }, { k ->
+                powerMode = PowerMode.entries.first { it.key == k }
+                Prefs.powerMode = powerMode
                 GatewayService.start(c, GatewayService.ACTION_APPLY_SETTINGS)
-            }
+            }, display = { k -> PowerMode.entries.first { it.key == k }.label })
+            Text(powerMode.about, color = C.text2, fontSize = 13.sp)
             val pm = c.getSystemService(PowerManager::class.java)
             if (!pm.isIgnoringBatteryOptimizations(c.packageName)) {
                 OutlinedButton(onClick = {
