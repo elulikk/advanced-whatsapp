@@ -10,6 +10,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
 import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -26,6 +29,7 @@ import com.advancedwhatsapp.app.Prefs
 import com.advancedwhatsapp.app.R
 import com.advancedwhatsapp.app.data.Actions
 import com.advancedwhatsapp.app.data.Chat
+import com.advancedwhatsapp.app.data.ChatFilter
 import com.advancedwhatsapp.app.data.ChatLock
 import com.advancedwhatsapp.app.data.Db
 import com.advancedwhatsapp.app.data.Photos
@@ -42,7 +46,9 @@ object Notifier {
     private fun idFor(jid: String) = jid.hashCode() and 0x7fffffff or 0x10000
     const val EXTRA_CHAT = "chat_jid"
     private const val UPDATE_ID = 0x7001
-    private const val HEALTH_ID = 7_001
+    private const val HEALTH_ID = 0x7002
+    private const val MAX_SHARE_TARGETS = 8
+    private const val SHARE_REFRESH_MS = 10 * 60_000L
     const val EXTRA_LOGS = "ver_registro"
     private const val STATUS_VIEWS_ID = 0x7002
     private const val STATUS_VIEW_BATCH_MS = 5_000L
@@ -122,10 +128,18 @@ object Notifier {
         // En grupos: título del grupo y el autor de cada mensaje; en un chat individual, el contacto con su foto
         if (chat.isGroup) style.setConversationTitle(chat.name).setGroupConversation(true)
         val locked = ChatLock.isLocked(jid)
+        // La foto más nueva se ve en la notificación si ya está bajada (si no, el aviso se actualiza cuando termina)
+        val photo = if (locked) null else pending.lastOrNull { it.mediaType == "image" }
+        val photoUri = photo?.let { imageUri(it) }
         for (m in if (locked) pending.takeLast(1) else pending) {
             val text = if (locked) ChatLock.LOCKED_NOTIFICATION else notificationText(m)
             val sender = if (!chat.isGroup) person else member(m.senderJid, m.senderName?.ifEmpty { null } ?: "Alguien")
-            style.addMessage(Notification.MessagingStyle.Message(text, m.timestamp * 1000, sender))
+            val line = Notification.MessagingStyle.Message(text, m.timestamp * 1000, sender)
+            val withPhoto = photoUri != null && m === photo
+            if (withPhoto) line.setData("image/jpeg", photoUri)
+            style.addMessage(line)
+            // Android muestra la imagen en lugar del texto: el epígrafe va en una línea aparte
+            if (withPhoto && m.text.isNotBlank()) style.addMessage(Notification.MessagingStyle.Message(m.text.trim(), m.timestamp * 1000 + 1, sender))
         }
 
         val reply = Notification.Action.Builder(
@@ -409,17 +423,63 @@ object Notifier {
      */
     private fun publishShortcut(jid: String, name: String, person: Person, icon: Icon) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        logged("Notifier") { ctx.getSystemService(ShortcutManager::class.java).pushDynamicShortcut(shortcutFor(jid, name, person, icon, 0)) }
+    }
+
+    private fun shortcutFor(jid: String, name: String, person: Person, icon: Icon, rank: Int): ShortcutInfo {
         val open = Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_VIEW).putExtra(EXTRA_CHAT, jid)
-        val shortcut = ShortcutInfo.Builder(ctx, jid)
+        return ShortcutInfo.Builder(ctx, jid)
             .setShortLabel(name.ifEmpty { "Chat" })
             .setLongLived(true)
             .setPerson(person)
             .setIcon(icon)
             .setIntent(open)
+            .setRank(rank)
             // La segunda categoría lo ofrece en el menú de compartir de Android (ver res/xml/shortcuts.xml)
             .setCategories(setOf(ShortcutInfo.SHORTCUT_CATEGORY_CONVERSATION, "com.advancedwhatsapp.app.category.SHARE"))
             .build()
-        logged("Notifier") { ctx.getSystemService(ShortcutManager::class.java).pushDynamicShortcut(shortcut) }
+    }
+
+    private var shareSignature = ""
+    private var shareRefreshedAt = 0L
+
+    /**
+     * Los chats más recientes como destinos directos del menú de compartir. Barato de llamar seguido: solo toca
+     * Android cuando cambió el conjunto de chats y pasaron [SHARE_REFRESH_MS] (hay límite de llamadas en segundo plano).
+     */
+    fun refreshShareTargets() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val chats = Db.getChats(filter = ChatFilter.Inbox, limit = 3 * MAX_SHARE_TARGETS)
+            .filter { !ChatLock.isLocked(it.jid) && !ChatLock.isHidden(it.jid) }   // el menú de compartir no es el lugar para estos
+            .take(MAX_SHARE_TARGETS)
+        val signature = shareSignature(chats)
+        val now = System.currentTimeMillis()
+        if (signature == shareSignature || now - shareRefreshedAt < SHARE_REFRESH_MS) return
+        val manager = ctx.getSystemService(ShortcutManager::class.java)
+        val shortcuts = chats.take(manager.maxShortcutCountPerActivity).mapIndexed { i, chat ->
+            val icon = Icon.createWithBitmap(avatarBitmap(chat))
+            shortcutFor(chat.jid, chat.name, Person.Builder().setName(chat.name).setKey(chat.jid).setIcon(icon).build(), icon, i)
+        }
+        shareRefreshedAt = now
+        if (logged("Notifier") { manager.setDynamicShortcuts(shortcuts) }.getOrDefault(false)) shareSignature = signature
+    }
+
+    /** Qué chats, con su nombre y foto, hay en la lista; el orden no cuenta (no vale una llamada a Android). */
+    fun shareSignature(chats: List<Chat>): String =
+        chats.map { it.jid + "\u0001" + it.name + "\u0001" + it.avatarPath.orEmpty() }.sorted().joinToString("\u0002")
+
+    /** La foto bajada del mensaje como URI para la notificación; SystemUI necesita permiso para leerla. */
+    private fun imageUri(m: com.advancedwhatsapp.app.data.Message): Uri? = logged("Notifier") {
+        val file = File(m.mediaPath ?: return null)
+        if (!file.isFile || file.length() == 0L) return null
+        FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file).also {
+            ctx.grantUriPermission("com.android.systemui", it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }.getOrNull()
+
+    /** Si el aviso del chat sigue a la vista, lo rearma (sin sonido): llegó la foto que le faltaba. */
+    fun refreshIfShown(jid: String) {
+        if (nm.activeNotifications.any { it.id == idFor(jid) }) message(jid, alert = false)
     }
 
     /** Foto achicada (la original pesa de más para una notificación) o, si no hay, la inicial del contacto. */

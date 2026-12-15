@@ -98,6 +98,7 @@ object AutoDownload {
         worker.execute {
             try {
                 Actions.downloadMedia(m)
+                if (m.mediaType == "image") logged(TAG) { com.advancedwhatsapp.app.notify.Notifier.refreshIfShown(m.chatJid) }
             } catch (e: Exception) {
                 AwLog.w(TAG, "No se pudo bajar ${m.id} (${m.mediaType}): ${e.message}")
                 // El gateway todavía no atendía: se puede volver a intentar cuando se vea de nuevo

@@ -190,6 +190,7 @@ class GatewayService : Service() {
         while (true) {
             logged("GatewayService") { com.advancedwhatsapp.app.data.Sync.tick() }
             logged("GatewayService") { com.advancedwhatsapp.app.data.Backup.autoTick() }
+            logged("GatewayService") { Notifier.refreshShareTargets() }
             delay(60_000)
         }
     }

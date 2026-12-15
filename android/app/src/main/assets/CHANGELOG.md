@@ -2,6 +2,11 @@
 
 Tiniebla Studio — San Martín de los Andes, Argentina
 
+## 0.6.26
+
+- Las notificaciones de fotos muestran la foto (si ya se bajó; si no, aparece apenas termina de bajar).
+- Al compartir algo desde otra app, tus chats más recientes aparecen como destinos directos.
+
 ## 0.6.25
 
 - Se reconecta apenas vuelve la red (antes podía esperar hasta un minuto entre reintentos).
