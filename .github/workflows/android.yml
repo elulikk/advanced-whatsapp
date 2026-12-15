@@ -114,7 +114,7 @@ jobs:
           echo "apksigner: $apksigner"
           salida="$("$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-arm64-v8a-release.apk 2>&1)" || true
           echo "$salida"
-          firma="$(echo "$salida" | sed -n 's/^Signer.*certificate SHA-256 digest: *//p' | head -1)"
+          firma="$(echo "$salida" | sed -n 's/^.*Signer.*certificate SHA-256 digest: *//p' | head -1)"
           if [ "$firma" != "$FIRMA_ESPERADA" ]; then
             echo "::error::El APK salió firmado con otra clave ($firma): no se publica."
             exit 1
