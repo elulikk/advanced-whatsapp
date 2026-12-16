@@ -27,10 +27,11 @@ from app.db import (
     resolve_phone, get_messages, mark_chat_as_read, clear_chat_messages, get_message, get_reactions, set_reaction,
     get_pinned_messages, set_message_pinned, delete_messages, revoke_message_local, save_message, _preview_for,
     MAX_PINNED, count_messages_since, get_or_create_chat, save_or_update_contact, set_message_starred, parse_poll,
-    get_chat, apply_message_edit
+    get_chat, apply_message_edit, get_reactor_names
 )
 from app.ui.message_menu import (
-    ReactionBar, MessageContextMenu, ForwardDialog, SHADOW, add_shadow, EditMessageDialog, can_edit
+    ReactionBar, MessageContextMenu, ForwardDialog, SHADOW, add_shadow, EditMessageDialog, can_edit,
+    ReactionDetailsPopup
 )
 from app.gateway_manager import GatewayManager
 from app import stickers as stickerlib
@@ -1468,6 +1469,8 @@ class ChatViewPanel(QWidget):
                 self._request_summary(msg)
             elif action == "react":
                 self._open_reaction_picker(msg)
+            elif action == "reactions":
+                self._show_reaction_details(msg)
             elif action == "reply" and not self._select_mode:
                 self._start_reply(msg)
             elif action == "forward" and not self._select_mode:
@@ -1523,6 +1526,23 @@ class ChatViewPanel(QWidget):
         picker.adjustSize()
         picker.move(QCursor.pos() - picker.rect().center())
         picker.show()
+
+    def _show_reaction_details(self, msg: dict):
+        """Al tocar las reacciones de un mensaje: quién reaccionó con qué (la propia se quita desde ahí)."""
+        items = get_reactions([msg["id"]]).get(msg["id"], [])
+        if not items:
+            self._open_reaction_picker(msg)
+            return
+        names = get_reactor_names(msg["chat_jid"], [who for _, who in items])
+        if not msg["chat_jid"].endswith("@g.us"):
+            # En un chat individual el otro siempre es el contacto del chat: mejor su nombre tal como se ve arriba
+            names = {who: self._display_name() for who in names}
+        people = [(emoji, names.get(who, ""), who == "me") for emoji, who in items]
+        popup = ReactionDetailsPopup(people, self)
+        popup.setAttribute(Qt.WA_DeleteOnClose)
+        popup.remove_mine.connect(lambda: self._react(msg, ""))
+        popup.change_requested.connect(lambda: self._open_reaction_picker(msg))
+        popup.popup_at_cursor()
 
     def _react(self, msg: dict, emoji: str):
         """Guarda la reacción al instante y la envía; si falla, se revierte y se avisa."""
@@ -1727,7 +1747,7 @@ class ChatViewPanel(QWidget):
         return (
             f'<table align="{align}" border="0" cellpadding="0" cellspacing="0" '
             f'style="background-color: {bg}; margin-top: 2px;"><tr><td style="padding: 1px 8px;">'
-            f'<a href="advancedwhatsapp://react/{msg_id}" style="text-decoration: none; color: {C["text"]}; '
+            f'<a href="advancedwhatsapp://reactions/{msg_id}" title="Ver quién reaccionó" style="text-decoration: none; color: {C["text"]}; '
             f'font-size: 15px;">{label}{count_txt}</a></td></tr></table>'
         )
 

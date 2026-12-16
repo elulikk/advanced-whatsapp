@@ -1095,6 +1095,46 @@ def get_reactions(msg_ids) -> Dict[str, List[tuple]]:
     return out
 
 
+def get_reactor_names(chat_jid: str, jids) -> Dict[str, str]:
+    """Nombre legible de quienes reaccionaron: {jid: nombre}. Prueba con el nombre que mostró la persona en ese chat,
+    la agenda, el chat individual y, para los LID, el teléfono asociado; si nada sirve, el número (o los últimos dígitos)."""
+    lid_map = None
+    out: Dict[str, str] = {}
+    with db_conn() as conn:
+        for jid in {j for j in jids if j and j != "me"}:
+            user = jid.split("@")[0].split(":")[0]
+            candidates = [jid]
+            phone = user if jid.endswith("@s.whatsapp.net") else ""
+            if jid.endswith("@lid"):
+                if lid_map is None:
+                    lid_map = _load_lid_phone_map()
+                phone = lid_map.get(user, "")
+            if phone:
+                candidates.append(f"{phone}@s.whatsapp.net")
+            name = ""
+            for cand in candidates:
+                marks = (cand, chat_jid)
+                row = conn.execute("SELECT sender_name FROM messages WHERE sender_jid = ? AND chat_jid = ? "
+                                   "AND from_me = 0 AND sender_name IS NOT NULL AND sender_name != '' "
+                                   "ORDER BY timestamp DESC LIMIT 1", marks).fetchone()
+                if row and _is_real_name(row["sender_name"].strip()):
+                    name = row["sender_name"].strip()
+                for sql in ("SELECT name, push_name FROM contacts WHERE jid = ?",
+                            "SELECT custom_name AS name, name AS push_name FROM chats WHERE jid = ?"):
+                    if name:
+                        break
+                    r = conn.execute(sql, (cand,)).fetchone()
+                    if r:
+                        name = next((n.strip() for n in (r["name"], r["push_name"]) if n and _is_real_name(n.strip())), "")
+                if name:
+                    break
+            if not name:
+                name = f"+{phone}" if phone else (f"+{user}" if user.isdigit() and len(user) >= 10
+                                                  else f"Contacto ({user[-4:]})")
+            out[jid] = name
+    return out
+
+
 def clear_chat_messages(chat_jid: str):
     with db_conn() as conn:
         cursor = conn.cursor()

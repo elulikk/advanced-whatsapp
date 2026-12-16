@@ -187,6 +187,132 @@ class MessageContextMenu(QFrame):
         self.show()
 
 
+class _ReactorRow(QPushButton):
+    """Fila de «quién reaccionó»: nombre a la izquierda, emoji a la derecha. Solo la propia se puede tocar (la quita)."""
+
+    def __init__(self, name: str, emoji: str, mine: bool, parent=None):
+        super().__init__(parent)
+        self.setEnabled(True)
+        self.setCursor(Qt.PointingHandCursor if mine else Qt.ArrowCursor)
+        self._fade = HoverFade(self) if mine else None
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(10, 0, 10, 0)
+        lay.setSpacing(10)
+        texts = QVBoxLayout()
+        texts.setSpacing(0)
+        who = QLabel(name)
+        who.setStyleSheet(f"color: {C['text']}; font-size: 13px; background: transparent;")
+        texts.addWidget(who)
+        labels = [who]
+        if mine:
+            hint = QLabel("Tocá para quitarla")
+            hint.setStyleSheet(f"color: {C['text_3']}; font-size: 11px; background: transparent;")
+            texts.addWidget(hint)
+            labels.append(hint)
+            self.setToolTip("Quitar tu reacción")
+        em = QLabel(emoji)
+        em.setStyleSheet("font-size: 18px; background: transparent;")
+        labels.append(em)
+        for w in labels:
+            w.setAttribute(Qt.WA_TransparentForMouseEvents)
+        lay.addLayout(texts, stretch=1)
+        lay.addWidget(em)
+        self.setStyleSheet("QPushButton { background: transparent; border: none; text-align: left; "
+                           "min-height: 40px; max-height: 40px; padding: 0; }")
+
+    def paintEvent(self, e):
+        if self._fade is not None:
+            _MenuRow.paintEvent(self, e)
+
+
+class ReactionDetailsPopup(QFrame):
+    """Quién reaccionó con qué, como al tocar las reacciones en WhatsApp: pestañas por emoji y una fila por persona.
+    `people` = [(emoji, nombre, es_mía)]. Tocar la propia la quita; «Reaccionar» abre el selector."""
+    remove_mine = Signal()
+    change_requested = Signal()
+
+    def __init__(self, people: List[Tuple[str, str, bool]], parent=None):
+        super().__init__(parent, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        # La propia primero, como en WhatsApp; el resto en orden de llegada
+        self._people = sorted(people, key=lambda p: not p[2])
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(SHADOW, SHADOW // 2, SHADOW, SHADOW + 4)
+        card = QFrame()
+        card.setObjectName("reactCard")
+        card.setStyleSheet(f"""
+            QFrame#reactCard {{ background-color: {C['surface']}; border: 1px solid {C['border']};
+                               border-radius: {R_LG}px; }}
+            QPushButton#tab {{ border: none; border-radius: 13px; padding: 3px 10px; font-size: 13px;
+                              color: {C['text_2']}; background: transparent; }}
+            QPushButton#tab:hover {{ background-color: {C['hover']}; }}
+            QPushButton#tab:checked {{ background-color: {C['accent_dim']}; color: {C['text']}; }}
+        """)
+        card.setMinimumWidth(260)
+        add_shadow(card)
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(8, 8, 8, 8)
+        lay.setSpacing(4)
+
+        counts: dict = {}
+        for emoji, _, _ in self._people:
+            counts[emoji] = counts.get(emoji, 0) + 1
+        tabs = QHBoxLayout()
+        tabs.setSpacing(2)
+        self._tabs = []
+        for key, label in [("", f"Todas {len(self._people)}")] + [(e, f"{e} {n}") for e, n in counts.items()]:
+            b = QPushButton(label)
+            b.setObjectName("tab")
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, k=key: self._filter(k))
+            tabs.addWidget(b)
+            self._tabs.append((key, b))
+        tabs.addStretch()
+        lay.addLayout(tabs)
+        sep = QFrame()
+        sep.setFixedHeight(1)
+        sep.setStyleSheet(f"background-color: {C['border']}; border: none;")
+        lay.addWidget(sep)
+
+        self._rows = []
+        for emoji, name, mine in self._people:
+            row = _ReactorRow("Tú" if mine else name, emoji, mine)
+            if mine:
+                row.clicked.connect(self._on_remove)
+            lay.addWidget(row)
+            self._rows.append((emoji, row))
+
+        react = _MenuRow("smile", "Reaccionar…", True)
+        react.clicked.connect(self._on_change)
+        sep2 = QFrame()
+        sep2.setFixedHeight(1)
+        sep2.setStyleSheet(f"background-color: {C['border']}; border: none;")
+        lay.addWidget(sep2)
+        lay.addWidget(react)
+        outer.addWidget(card)
+        self._filter("")
+
+    def _filter(self, emoji: str):
+        for key, b in self._tabs:
+            b.setChecked(key == emoji)
+        for e, row in self._rows:
+            row.setVisible(not emoji or e == emoji)
+        self.adjustSize()
+
+    def _on_remove(self):
+        self.close()
+        self.remove_mine.emit()
+
+    def _on_change(self):
+        self.close()
+        self.change_requested.emit()
+
+    def popup_at_cursor(self):
+        _place_popup(self, QCursor.pos())
+        self.show()
+
+
 class ForwardDialog(QDialog):
     """Elige a qué chats reenviar los mensajes seleccionados."""
 
