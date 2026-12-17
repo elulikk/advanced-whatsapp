@@ -44,6 +44,8 @@
   como estaba y ofrece el actualizador de emergencia `ACTUALIZAR_ADVANCEDWHATSAPP.bat`. Si ya se bajó y falta reiniciar, lo avisa.
 - **El APK de Android se compila y se publica solo** (GitHub Actions) cada vez que llega a `main` un cambio de la app de
   Android o del gateway, así el botón «Actualizar Advanced WhatsApp» del celular siempre encuentra la versión nueva.
+- **Tocar una cita lleva al mensaje original** (PC): en una respuesta, clic sobre el recuadro citado y el chat salta
+  al mensaje al que se respondió (aunque sea viejo, carga lo que haga falta). Si no está guardado en la PC, lo avisa.
 - **Quién reaccionó** (PC): tocar las reacciones debajo de un mensaje muestra quién puso cada una, con pestañas
   por emoji («Todas 3 · 👍 2 · ❤️ 1»), como en WhatsApp; antes solo se veía el emoji y el total. En los grupos aparece
   el nombre de cada uno (o su número si no está agendado). Tocar la tuya la quita y «Reaccionar…» abre el selector.

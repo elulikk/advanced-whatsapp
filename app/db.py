@@ -1199,6 +1199,41 @@ def get_message(msg_id: str) -> Optional[Dict[str, Any]]:
         return dict(row) if row else None
 
 
+def _norm_quote(text: str) -> str:
+    return " ".join((text or "").split()).casefold()
+
+
+def find_quoted_message(msg: Dict[str, Any], scan: int = 3000) -> Optional[Dict[str, Any]]:
+    """Mensaje original de una respuesta. La cita solo guarda texto y autor (no el id), así que se busca hacia atrás
+    en el mismo chat el mensaje más reciente cuyo texto coincide (o empieza igual, si la cita quedó recortada)."""
+    quoted = _norm_quote(msg.get("quoted_text") or "")
+    if not quoted or not msg.get("chat_jid"):
+        return None
+    sender = msg.get("quoted_sender") or ""
+    with db_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM messages WHERE chat_jid = ? AND id != ? AND timestamp <= ? AND media_type != 'revoked' "
+            "ORDER BY timestamp DESC LIMIT ?",
+            (msg["chat_jid"], msg.get("id") or "", int(msg.get("timestamp") or 0) + 5, scan)
+        ).fetchall()
+    candidates = [dict(r) for r in rows]
+    if sender == "Tú":
+        candidates = [m for m in candidates if m.get("from_me")]
+    elif sender:
+        candidates = [m for m in candidates if not m.get("from_me")]
+    for m in candidates:   # 1) texto idéntico
+        if _norm_quote(m.get("text") or "") == quoted:
+            return m
+    for m in candidates:   # 2) cita recortada (las propias se guardan hasta 300 caracteres)
+        text = _norm_quote(m.get("text") or "")
+        if text and len(quoted) >= 20 and text.startswith(quoted):
+            return m
+    if quoted in ("📷 foto", "[archivo]"):   # 3) foto o archivo sin texto: el más reciente de ese tipo
+        kinds = ("image",) if quoted == "📷 foto" else ("video", "audio", "document", "sticker")
+        return next((m for m in candidates if m.get("media_type") in kinds and not (m.get("text") or "").strip()), None)
+    return None
+
+
 MAX_PINNED = 3   # igual que WhatsApp: hasta 3 mensajes fijados por chat
 
 

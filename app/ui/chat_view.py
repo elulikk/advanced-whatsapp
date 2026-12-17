@@ -27,7 +27,7 @@ from app.db import (
     resolve_phone, get_messages, mark_chat_as_read, clear_chat_messages, get_message, get_reactions, set_reaction,
     get_pinned_messages, set_message_pinned, delete_messages, revoke_message_local, save_message, _preview_for,
     MAX_PINNED, count_messages_since, get_or_create_chat, save_or_update_contact, set_message_starred, parse_poll,
-    get_chat, apply_message_edit, get_reactor_names
+    get_chat, apply_message_edit, get_reactor_names, find_quoted_message
 )
 from app.ui.message_menu import (
     ReactionBar, MessageContextMenu, ForwardDialog, SHADOW, add_shadow, EditMessageDialog, can_edit,
@@ -1471,6 +1471,8 @@ class ChatViewPanel(QWidget):
                 self._open_reaction_picker(msg)
             elif action == "reactions":
                 self._show_reaction_details(msg)
+            elif action == "quote":
+                self._goto_quoted(msg)
             elif action == "reply" and not self._select_mode:
                 self._start_reply(msg)
             elif action == "forward" and not self._select_mode:
@@ -1908,10 +1910,14 @@ class ChatViewPanel(QWidget):
             quote_html = ""
             if quoted_text:
                 q_color = "#d58a9a" if quoted_sender == "Tú" else C["accent_hi"]
+                # Tocar la cita lleva al mensaje original (advancedwhatsapp://quote/<id de la respuesta>)
+                q_link = f'<a href="advancedwhatsapp://quote/{msg.get("id")}" title="Ir al mensaje original" ' \
+                         f'style="text-decoration: none;'
                 quote_html = panel(
-                    f'<span style="color: {q_color}; font-size: 11px; font-weight: 600;">'
-                    f'{html.escape(quoted_sender or "")}</span><br>'
-                    f'<span style="color: {C["text_2"]}; font-size: 12px;">{html.escape(quoted_text)}</span>',
+                    f'{q_link} color: {q_color};"><span style="color: {q_color}; font-size: 11px; font-weight: 600;">'
+                    f'{html.escape(quoted_sender or "")}</span></a><br>'
+                    f'{q_link} color: {C["text_2"]};"><span style="color: {C["text_2"]}; font-size: 12px;">'
+                    f'{html.escape(quoted_text)}</span></a>',
                     bg="rgba(0,0,0,0.20)", accent=q_color)
 
             # Los archivos solo se descargan cuando el usuario hace clic (Descargar / Abrir / reproducir)
@@ -3019,6 +3025,19 @@ class ChatViewPanel(QWidget):
             QTimer.singleShot(300, lambda: self.show_message(msg_id))
         else:
             self.show_message(msg_id)
+
+    def _goto_quoted(self, msg: dict):
+        """Tocar la cita de una respuesta: va al mensaje original (si está guardado en la PC)."""
+        try:
+            original = find_quoted_message(msg)
+        except Exception as e:
+            log_warning(f"[Chat] No se pudo buscar el mensaje citado de {msg.get('id')}", e)
+            original = None
+        if not original:
+            QToolTip.showText(QCursor.pos(), "No encontré el mensaje original en este chat\n"
+                              "(puede ser anterior a lo que hay guardado o haberse borrado).", self.txt_messages)
+            return
+        self.show_message(original["id"])
 
     def show_message(self, msg_id: str):
         """Desplaza el chat abierto hasta un mensaje (amplía el historial cargado si hace falta)."""
