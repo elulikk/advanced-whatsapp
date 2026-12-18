@@ -2449,6 +2449,7 @@ class ChatViewPanel(QWidget):
         actions += [
             ("pin", "pin", "Desfijar" if pinned else "Fijar", not revoked),
             ("star", "star", "Quitar destacado" if msg.get("starred_at") else "Destacar", not revoked),
+            ("info", "info", "Info del mensaje", True),
             (None, "", "", True),
             ("select", "select", "Seleccionar", True),
             (None, "", "", True),
@@ -2487,6 +2488,9 @@ class ChatViewPanel(QWidget):
         elif key == "star":
             set_message_starred(msg["id"], not msg.get("starred_at"))
             self.refresh_messages(scroll_to_bottom=False)
+        elif key == "info":
+            from app.ui.extras_dialogs import MessageInfoDialog
+            MessageInfoDialog(get_message(msg["id"]) or msg, self).exec()
         elif key == "select":
             self._enter_select_mode(msg["id"])
         elif key == "delete":

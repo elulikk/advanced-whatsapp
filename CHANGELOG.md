@@ -44,6 +44,9 @@
   como estaba y ofrece el actualizador de emergencia `ACTUALIZAR_ADVANCEDWHATSAPP.bat`. Si ya se bajó y falta reiniciar, lo avisa.
 - **El APK de Android se compila y se publica solo** (GitHub Actions) cada vez que llega a `main` un cambio de la app de
   Android o del gateway, así el botón «Actualizar Advanced WhatsApp» del celular siempre encuentra la versión nueva.
+- **Info del mensaje** (PC): clic derecho en un mensaje › «Info del mensaje» muestra cuándo se envió, cuándo se
+  entregó y cuándo se leyó («hoy, 14:32»), como en WhatsApp; en los recibidos, cuándo llegó y de quién. También dice si
+  fue editado o destacado. Las horas se guardan desde esta versión; en los mensajes de antes dice «sin hora registrada».
 - **Tocar una cita lleva al mensaje original** (PC): en una respuesta, clic sobre el recuadro citado y el chat salta
   al mensaje al que se respondió (aunque sea viejo, carga lo que haga falta). Si no está guardado en la PC, lo avisa.
 - **Quién reaccionó** (PC): tocar las reacciones debajo de un mensaje muestra quién puso cada una, con pestañas

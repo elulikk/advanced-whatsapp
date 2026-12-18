@@ -9,7 +9,7 @@ from typing import Dict, List, Optional
 
 from PySide6.QtCore import Qt, QTime, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+    QCheckBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QTimeEdit, QVBoxLayout, QWidget
 )
 
@@ -703,6 +703,90 @@ class OriginalDialog(QDialog):
             view.setPlainText("\n\n".join(chunks) if versions else
                               "No se guardaron versiones anteriores de este mensaje.\n\nActual:\n" + (msg.get("text") or ""))
             lay.addWidget(view, stretch=1)
+        close = QPushButton("Cerrar")
+        close.clicked.connect(self.accept)
+        lay.addWidget(close, alignment=Qt.AlignRight)
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Info del mensaje (cuándo se envió, se entregó y se leyó)
+# ──────────────────────────────────────────────────────────────────────────
+_RANK = {"sent": 1, "delivered": 2, "read": 3}
+
+
+def info_when(ts, now: Optional[datetime] = None) -> str:
+    """«hoy, 14:32», «ayer, 09:05» o «15/12/2026, 14:32» (vacío si no hay hora)."""
+    try:
+        ts = int(ts or 0)
+        if ts <= 0:
+            return ""
+        dt = datetime.fromtimestamp(ts)
+    except (TypeError, ValueError, OSError, OverflowError):
+        return ""
+    days = ((now or datetime.now()).date() - dt.date()).days
+    day = "hoy" if days == 0 else "ayer" if days == 1 else dt.strftime("%d/%m/%Y")
+    return f"{day}, {dt.strftime('%H:%M')}"
+
+
+def message_info_rows(msg: dict, now: Optional[datetime] = None) -> List[tuple]:
+    """Filas (etiqueta, valor) de «Info del mensaje»."""
+    rows = []
+    if msg.get("from_me"):
+        rank = _RANK.get(msg.get("status") or "sent", 1)
+        rows.append(("Enviado", info_when(msg.get("timestamp"), now) or "Sin hora"))
+        for label, col, need in (("Entregado", "delivered_at", 2), ("Leído", "read_at", 3)):
+            when = info_when(msg.get(col), now)
+            if when:
+                rows.append((label, when))
+            elif rank >= need:
+                rows.append((label, "Sí (sin hora registrada)"))
+            else:
+                rows.append((label, "Todavía no"))
+    else:
+        if str(msg.get("chat_jid") or "").endswith("@g.us") and msg.get("sender_name"):
+            rows.append(("De", msg["sender_name"]))
+        rows.append(("Recibido", info_when(msg.get("timestamp"), now) or "Sin hora"))
+    if msg.get("edited"):
+        rows.append(("Editado", "Sí"))
+    if msg.get("starred_at"):
+        rows.append(("Destacado", info_when(int(msg["starred_at"]) // 1000, now) or "Sí"))
+    return rows
+
+
+class MessageInfoDialog(QDialog):
+    def __init__(self, msg: dict, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Info del mensaje")
+        self.setMinimumWidth(360)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(18, 16, 18, 14)
+        lay.setSpacing(10)
+        kind = msg.get("media_type") or "text"
+        body = (msg.get("text") or msg.get("transcript") or "").strip()
+        preview = body if kind == "text" else (_preview_for(kind, body) if body else _preview_for(kind, ""))
+        if len(preview) > 220:
+            preview = preview[:220].rstrip() + "…"
+        quote = QLabel(preview or "(sin texto)")
+        quote.setWordWrap(True)
+        quote.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        quote.setStyleSheet(f"background-color: {C['surface']}; color: {C['text_2']}; border-left: 3px solid "
+                            f"{C['accent']}; border-radius: 6px; padding: 8px 10px;")
+        lay.addWidget(quote)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(18)
+        grid.setVerticalSpacing(6)
+        for i, (label, value) in enumerate(message_info_rows(msg)):
+            k = QLabel(label)
+            k.setStyleSheet(f"color: {C['text_3']};")
+            v = QLabel(value)
+            v.setStyleSheet(f"color: {C['text']};")
+            v.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            grid.addWidget(k, i, 0)
+            grid.addWidget(v, i, 1)
+        grid.setColumnStretch(1, 1)
+        lay.addLayout(grid)
+        if msg.get("from_me") and str(msg.get("chat_jid") or "").endswith("@g.us"):
+            lay.addWidget(_hint("En los grupos, «Entregado» y «Leído» siguen al tilde del mensaje, no a cada participante."))
         close = QPushButton("Cerrar")
         close.clicked.connect(self.accept)
         lay.addWidget(close, alignment=Qt.AlignRight)

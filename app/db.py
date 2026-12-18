@@ -261,7 +261,10 @@ def init_db():
                        "starred_at INTEGER", "revoked_orig TEXT", "poll_json TEXT",
                        # image_desc / image_ocr: descripción y texto de una foto leídos por IA (Leer imágenes);
                        # image_failed: la lectura automática falló y no se reintenta sola
-                       "image_desc TEXT", "image_ocr TEXT", "image_failed INTEGER DEFAULT 0"):
+                       "image_desc TEXT", "image_ocr TEXT", "image_failed INTEGER DEFAULT 0",
+                       # delivered_at / read_at: cuándo llegó el aviso de entregado / leído de un mensaje propio
+                       # (epoch s, para «Info del mensaje»); NULL = no se sabe (mensajes de antes o salteó ese paso)
+                       "delivered_at INTEGER", "read_at INTEGER"):
             try:
                 cursor.execute(f"ALTER TABLE messages ADD COLUMN {column}")
             except Exception as e:
@@ -473,12 +476,14 @@ def save_message(
 
         is_new = cursor.execute("SELECT 1 FROM messages WHERE id = ?", (msg_id,)).fetchone() is None
 
+        early_at = None
         if is_new:
             # Si WhatsApp ya avisó (entregado/leído) antes de que guardáramos el mensaje, respetarlo
             with _early_status_lock:
                 early = _early_status.pop(msg_id, None)
             if from_me and early and _STATUS_RANK.get(early, 0) > _STATUS_RANK.get(status, 0):
                 status = early
+                early_at = _STATUS_AT.get(early)
             elif not from_me and early == "read":
                 already_read = True   # lo leíste en el celular antes de que llegara acá
 
@@ -510,6 +515,9 @@ def save_message(
             msg_id, chat_jid, sender_jid, sender_name, from_me_val, clean_text, media_type, media_path,
             quoted_text, quoted_sender, timestamp, status, media_raw
         ))
+        if early_at:
+            # El aviso de entregado/leído llegó antes que el mensaje: su hora es (casi) la de ahora
+            cursor.execute(f"UPDATE messages SET {early_at} = ? WHERE id = ?", (int(time.time()), msg_id))
 
         # Determinar snippet para la lista
         snippet = clean_text
@@ -1159,6 +1167,7 @@ def delete_chat(chat_jid: str):
 
 
 _STATUS_RANK = {"sent": 1, "delivered": 2, "read": 3}
+_STATUS_AT = {"delivered": "delivered_at", "read": "read_at"}   # columna con la hora de cada aviso
 
 # Estados que llegan de WhatsApp antes de que el mensaje enviado esté guardado (se aplican al guardarlo)
 _early_status: Dict[str, str] = {}
@@ -1188,7 +1197,12 @@ def update_message_status(msg_id: str, status: str) -> bool:
             return False
         if _STATUS_RANK.get(row["status"], 0) >= _STATUS_RANK[status]:
             return False
-        conn.execute("UPDATE messages SET status = ? WHERE id = ?", (status, msg_id))
+        col = _STATUS_AT.get(status)
+        if col:
+            conn.execute(f"UPDATE messages SET status = ?, {col} = COALESCE({col}, ?) WHERE id = ?",
+                         (status, int(time.time()), msg_id))
+        else:
+            conn.execute("UPDATE messages SET status = ? WHERE id = ?", (status, msg_id))
         conn.commit()
         return True
 
