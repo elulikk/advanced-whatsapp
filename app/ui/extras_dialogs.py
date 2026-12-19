@@ -7,9 +7,10 @@ import os
 from datetime import datetime
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import Qt, QTime, Signal
+from PySide6.QtCore import QDate, QLocale, Qt, QTime, Signal
+from PySide6.QtGui import QColor, QFont, QTextCharFormat
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+    QCalendarWidget, QCheckBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QTimeEdit, QVBoxLayout, QWidget
 )
 
@@ -558,6 +559,74 @@ class StarredDialog(QDialog):
         if item:
             set_message_starred(item.data(Qt.UserRole)["id"], False)
             self._render()
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Ir a una fecha
+# ──────────────────────────────────────────────────────────────────────────
+class GoToDateDialog(QDialog):
+    """Calendario del chat: los días con mensajes se ven resaltados y elegir uno lleva a su primer mensaje."""
+
+    def __init__(self, days: List[str], parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Ir a una fecha")
+        self.setStyleSheet(f"QDialog {{ background: {C['panel']}; }}")
+        self._days = {d for d in days if QDate.fromString(d, "yyyy-MM-dd").isValid()}   # como texto: QDate no es hasheable
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 14, 14, 14)
+        lay.setSpacing(10)
+        hint = QLabel("Los días resaltados tienen mensajes. Doble clic (o «Ir») para saltar al primero de ese día.")
+        hint.setObjectName("subtle")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+
+        self.calendar = QCalendarWidget()
+        self.calendar.setGridVisible(False)
+        self.calendar.setLocale(QLocale(QLocale.Spanish, QLocale.Argentina))   # meses y días en castellano
+        self.calendar.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
+        self.calendar.setFirstDayOfWeek(Qt.Monday)
+        dim = QTextCharFormat()
+        dim.setForeground(QColor(C["text_3"]))
+        for wd in (Qt.Monday, Qt.Tuesday, Qt.Wednesday, Qt.Thursday, Qt.Friday, Qt.Saturday, Qt.Sunday):
+            self.calendar.setWeekdayTextFormat(wd, dim)   # sin mensajes: apagado (y sin el rojo de los fines de semana)
+        busy = QTextCharFormat()
+        busy.setForeground(QColor(C["accent_hi"]))
+        busy.setFontWeight(QFont.Bold)
+        for d in self._days:
+            self.calendar.setDateTextFormat(QDate.fromString(d, "yyyy-MM-dd"), busy)
+        if self._days:
+            first, last = (QDate.fromString(d, "yyyy-MM-dd") for d in (min(self._days), max(self._days)))
+            self.calendar.setDateRange(first, max(last, QDate.currentDate()))
+            self.calendar.setSelectedDate(last)
+        self.calendar.activated.connect(lambda _d: self.accept())
+        self.calendar.selectionChanged.connect(self._update_state)
+        lay.addWidget(self.calendar)
+
+        row = QHBoxLayout()
+        self.lbl = QLabel("")
+        self.lbl.setObjectName("subtle")
+        row.addWidget(self.lbl, stretch=1)
+        lay.addLayout(row)
+        buttons, self.btn_ok = _buttons(self, "Ir", "btnSave")
+        self.btn_ok.clicked.connect(self.accept)
+        lay.addLayout(buttons)
+        self._update_state()
+
+    def _update_state(self):
+        q = self.calendar.selectedDate()
+        if not self._days:
+            self.lbl.setText("Este chat todavía no tiene mensajes guardados en la PC.")
+            self.btn_ok.setEnabled(False)
+        elif self.has_messages(q):
+            self.lbl.setText(q.toString("dd/MM/yyyy") + ": hay mensajes.")
+        else:
+            self.lbl.setText(q.toString("dd/MM/yyyy") + ": sin mensajes, te llevo al siguiente día que tenga.")
+
+    def selected_date(self) -> QDate:
+        return self.calendar.selectedDate()
+
+    def has_messages(self, q: QDate) -> bool:
+        return q.toString("yyyy-MM-dd") in self._days
 
 
 # ──────────────────────────────────────────────────────────────────────────

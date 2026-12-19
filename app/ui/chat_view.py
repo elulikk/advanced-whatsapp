@@ -27,7 +27,7 @@ from app.db import (
     resolve_phone, get_messages, mark_chat_as_read, clear_chat_messages, get_message, get_reactions, set_reaction,
     get_pinned_messages, set_message_pinned, delete_messages, revoke_message_local, save_message, _preview_for,
     MAX_PINNED, count_messages_since, get_or_create_chat, save_or_update_contact, set_message_starred, parse_poll,
-    get_chat, apply_message_edit, get_reactor_names, find_quoted_message
+    get_chat, apply_message_edit, get_reactor_names, find_quoted_message, get_message_days, first_message_from
 )
 from app.ui.message_menu import (
     ReactionBar, MessageContextMenu, ForwardDialog, SHADOW, add_shadow, EditMessageDialog, can_edit,
@@ -2941,6 +2941,7 @@ class ChatViewPanel(QWidget):
         menu = QMenu(self)
         act_info = menu.addAction(icon("info"), "Info del contacto")
         act_search = menu.addAction(icon("search"), "Buscar en el chat\tCtrl+F")
+        act_date = menu.addAction(icon("clock"), "Ir a una fecha…\tCtrl+G")
         act_psych = menu.addAction(icon("analysis"), "Análisis psicológico…")
         act_edit = menu.addAction(icon("user"), "Editar / guardar contacto…")
         act_notes = menu.addAction(icon("edit"), "Nota privada…")
@@ -2966,6 +2967,8 @@ class ChatViewPanel(QWidget):
             self.toggle_info_panel()
         elif act == act_search:
             self._focus_search()
+        elif act == act_date:
+            self.go_to_date()
         elif act == act_psych:
             self._open_psych_analysis()
         elif act == act_edit:
@@ -3042,6 +3045,35 @@ class ChatViewPanel(QWidget):
                               "(puede ser anterior a lo que hay guardado o haberse borrado).", self.txt_messages)
             return
         self.show_message(original["id"])
+
+    def go_to_date(self):
+        """Calendario del chat abierto: lleva al primer mensaje del día elegido (o al siguiente día con mensajes)."""
+        if not self.current_chat:
+            return
+        jid = self.current_chat.get("jid")
+        from app.ui.extras_dialogs import GoToDateDialog
+        try:
+            days = get_message_days(jid)
+        except Exception as e:
+            log_warning(f"[Chat] No se pudieron leer los días con mensajes de {jid}", e)
+            days = []
+        dlg = GoToDateDialog(days, self)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        q = dlg.selected_date()
+        start = int(datetime(q.year(), q.month(), q.day()).timestamp())
+        try:
+            msg = first_message_from(jid, start)
+        except Exception as e:
+            log_warning(f"[Chat] No se pudo buscar el primer mensaje del {q.toString('dd/MM/yyyy')} en {jid}", e)
+            msg = None
+        if not msg:
+            return
+        self.show_message(msg["id"])
+        if not dlg.has_messages(q):
+            day = datetime.fromtimestamp(msg.get("timestamp") or 0).strftime("%d/%m/%Y")
+            QToolTip.showText(QCursor.pos(), f"El {q.toString('dd/MM/yyyy')} no hubo mensajes: te llevé al {day}.",
+                              self.txt_messages)
 
     def show_message(self, msg_id: str):
         """Desplaza el chat abierto hasta un mensaje (amplía el historial cargado si hace falta)."""

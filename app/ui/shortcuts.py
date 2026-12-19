@@ -26,6 +26,7 @@ LISTED: List[Tuple[str, str]] = [
     ("Ctrl+N", "Chat nuevo"),
     ("Ctrl+K", "Buscar un chat"),
     ("Ctrl+F", "Buscar dentro del chat abierto"),
+    ("Ctrl+G", "Ir a una fecha del chat abierto"),
     ("↑ (con el campo vacío)", "Editar tu último mensaje (hasta 15 minutos)"),
     ("Ctrl+Shift+R", "Marcar el chat como leído"),
     ("Ctrl+Shift+M", "Silenciar 8 horas / reactivar notificaciones"),
@@ -83,6 +84,7 @@ class Shortcuts:
         sc("Ctrl+E", self.archive)
         sc("Ctrl+Shift+P", self.toggle_pin)
         sc("Ctrl+Shift+E", self.show_stats)
+        sc("Ctrl+G", self.go_to_date)
 
     # ── Ayudas ──
     def show_help(self):
@@ -91,6 +93,10 @@ class Shortcuts:
             self._dialog.show()
         else:
             self._dialog.close()      # el mismo atajo la cierra
+
+    def go_to_date(self):
+        if self._chats_visible() and self.w.chat_view_panel.current_chat:
+            self.w.chat_view_panel.go_to_date()
 
     def show_stats(self):
         from app.ui.stats_dialog import StatsDialog

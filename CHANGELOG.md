@@ -44,6 +44,9 @@
   como estaba y ofrece el actualizador de emergencia `ACTUALIZAR_ADVANCEDWHATSAPP.bat`. Si ya se bajó y falta reiniciar, lo avisa.
 - **El APK de Android se compila y se publica solo** (GitHub Actions) cada vez que llega a `main` un cambio de la app de
   Android o del gateway, así el botón «Actualizar Advanced WhatsApp» del celular siempre encuentra la versión nueva.
+- **Ir a una fecha** (PC): Opciones del chat › «Ir a una fecha…» (o Ctrl+G) abre un calendario con los días que tienen
+  mensajes resaltados; elegir uno lleva al primer mensaje de ese día, aunque sea de hace meses. Si ese día no hubo
+  mensajes, salta al siguiente que tenga y lo avisa.
 - **Info del mensaje** (PC): clic derecho en un mensaje › «Info del mensaje» muestra cuándo se envió, cuándo se
   entregó y cuándo se leyó («hoy, 14:32»), como en WhatsApp; en los recibidos, cuándo llegó y de quién. También dice si
   fue editado o destacado. Las horas se guardan desde esta versión; en los mensajes de antes dice «sin hora registrada».

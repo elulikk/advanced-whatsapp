@@ -1287,6 +1287,29 @@ def count_messages_since(chat_jid: str, timestamp: int) -> int:
         ).fetchone()[0]
 
 
+def get_message_days(chat_jid: str) -> List[str]:
+    """Días (AAAA-MM-DD, hora local) en los que el chat tiene mensajes, del más viejo al más nuevo («Ir a una fecha»)."""
+    with db_conn() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT date(timestamp, 'unixepoch', 'localtime') AS d FROM messages "
+            "WHERE chat_jid = ? AND timestamp > 0 ORDER BY d", (chat_jid,)
+        ).fetchall()
+    return [r[0] for r in rows if r[0]]
+
+
+def first_message_from(chat_jid: str, timestamp: int) -> Optional[Dict[str, Any]]:
+    """Primer mensaje del chat desde `timestamp` en adelante; si no hay ninguno, el último anterior."""
+    with db_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM messages WHERE chat_jid = ? AND timestamp >= ? ORDER BY timestamp ASC, rowid ASC LIMIT 1",
+            (chat_jid, timestamp)
+        ).fetchone() or conn.execute(
+            "SELECT * FROM messages WHERE chat_jid = ? AND timestamp < ? ORDER BY timestamp DESC, rowid DESC LIMIT 1",
+            (chat_jid, timestamp)
+        ).fetchone()
+    return dict(row) if row else None
+
+
 def delete_messages(msg_ids) -> None:
     """Elimina mensajes solo de este equipo ('eliminar para mí') y recompone la vista previa de sus chats."""
     ids = [i for i in msg_ids if i]
