@@ -122,3 +122,15 @@ def test_set_and_clear_custom_name_and_search():
     assert [c["jid"] for c in db.get_chats(search="Jefe")] == [CHAT]
     db.set_chat_custom_name(CHAT, "")
     assert db.get_chat_custom_name(CHAT) == ""
+
+
+def test_mark_chat_as_unread_from_list():
+    _in("m1")
+    db.mark_chat_as_read(CHAT)
+    assert db.mark_chat_as_unread(CHAT)
+    assert _unread() == 1
+    assert not db.mark_chat_as_unread(CHAT)   # ya estaba: no se suma de nuevo
+    db.recompute_unread_counts()
+    assert _unread() == 1
+    assert db.mark_chat_as_read(CHAT) == []   # sin mensajes reales pendientes: no hay tildes que mandar
+    assert _unread() == 0

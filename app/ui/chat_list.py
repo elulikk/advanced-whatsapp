@@ -10,7 +10,7 @@ from PySide6.QtGui import QPainter, QBrush, QColor, QFont, QPainterPath, QPixmap
 import time
 
 from app.db import (get_chats, get_total_unread_count, clear_chat_messages, delete_chat, mark_chat_as_read,
-                    mark_all_chats_as_read, set_chat_muted, is_chat_muted, db_conn, get_chat)
+                    mark_chat_as_unread, mark_all_chats_as_read, set_chat_muted, is_chat_muted, db_conn, get_chat)
 from app.config import get_pref
 from app.ai import smart_features
 from app.gateway_manager import GatewayManager
@@ -515,6 +515,7 @@ class ChatListPanel(QWidget):
     chat_deleted = Signal(str)        # jid
     chat_cleared = Signal(str)        # jid
     chat_marked_read = Signal(str)    # jid (para borrar su notificación)
+    chat_marked_unread = Signal(str)  # jid (si es el chat abierto, se cierra para que quede pendiente)
     all_marked_read = Signal()
 
     ROW_HEIGHT = 64
@@ -1098,9 +1099,11 @@ class ChatListPanel(QWidget):
             return
 
         menu = QMenu(self)
-        act_read = None
+        act_read = act_unread = None
         if chat_data.get("unread_count"):
             act_read = menu.addAction(icon("check"), "Marcar como leído")
+        else:
+            act_unread = menu.addAction(icon("check_all"), "Marcar como no leído")
         pinned = bool(chat_data.get("is_pinned"))
         act_pin = menu.addAction(icon("pin"), "Desfijar chat" if pinned else "Fijar chat")
         mute_actions = {}
@@ -1150,6 +1153,11 @@ class ChatListPanel(QWidget):
                 jid, [mid for mid, _ in mark_chat_as_read(jid)])
             self.reload_chats(select_jid=self._current_jid())
             self.chat_marked_read.emit(jid)
+        elif act_unread is not None and act == act_unread:
+            if mark_chat_as_unread(jid):
+                self.chat_marked_unread.emit(jid)
+                current = self._current_jid()
+                self.reload_chats(select_jid=None if current == jid else current)
         elif act == act_pin:
             with db_conn() as conn:
                 conn.execute("UPDATE chats SET is_pinned = ? WHERE jid = ?", (0 if pinned else 1, jid))

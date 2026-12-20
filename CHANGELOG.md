@@ -44,6 +44,9 @@
   como estaba y ofrece el actualizador de emergencia `ACTUALIZAR_ADVANCEDWHATSAPP.bat`. Si ya se bajó y falta reiniciar, lo avisa.
 - **El APK de Android se compila y se publica solo** (GitHub Actions) cada vez que llega a `main` un cambio de la app de
   Android o del gateway, así el botón «Actualizar Advanced WhatsApp» del celular siempre encuentra la versión nueva.
+- **Marcar como no leído** (PC): clic derecho en un chat de la lista › «Marcar como no leído» lo deja con el contador
+  para acordarte de volver, como en WhatsApp (si era el chat abierto, se cierra). Al abrirlo de nuevo vuelve a
+  quedar leído. No cambia los tildes que ya vio la otra persona.
 - **Ir a una fecha** (PC): Opciones del chat › «Ir a una fecha…» (o Ctrl+G) abre un calendario con los días que tienen
   mensajes resaltados; elegir uno lleva al primer mensaje de ese día, aunque sea de hace meses. Si ese día no hubo
   mensajes, salta al siguiente que tenga y lo avisa.

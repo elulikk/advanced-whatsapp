@@ -314,6 +314,7 @@ class MainWindow(QMainWindow):
         self.chat_list_panel.chat_cleared.connect(self._on_chat_cleared)
         self.chat_list_panel.all_marked_read.connect(self.notifications.all_read)
         self.chat_list_panel.chat_marked_read.connect(self.notifications.chat_opened)
+        self.chat_list_panel.chat_marked_unread.connect(self._on_chat_marked_unread)
         self.chat_list_panel.chat_lock_changed.connect(self._on_chat_lock_changed)
         self.chat_view_panel.chat_lock_changed.connect(self._on_chat_lock_changed_from_chat)
         self.chat_view_panel.message_sent.connect(self._on_message_sent)
@@ -363,6 +364,11 @@ class MainWindow(QMainWindow):
     def _current_jid_open(self):
         cur = self.chat_view_panel.current_chat
         return cur.get("jid") if cur else None
+
+    def _on_chat_marked_unread(self, jid: str):
+        """«Marcar como no leído» sobre el chat abierto: se cierra (como WhatsApp), si no se volvería a leer solo."""
+        if jid and jid == self._current_jid_open():
+            self.chat_view_panel.show_empty_state()
 
     def _close_if_locked_current(self):
         """Si el chat abierto quedó bloqueado, se cierra la conversación."""

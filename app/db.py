@@ -1062,6 +1062,12 @@ def mark_chat_unread_elsewhere(chat_jid: str) -> bool:
         return changed > 0
 
 
+def mark_chat_as_unread(chat_jid: str) -> bool:
+    """«Marcar como no leído» desde la lista (como en WhatsApp): el chat queda con el puntito/contador para
+    volver después. Es local: no cambia los tildes que ya vio la otra persona. True si cambió algo."""
+    return mark_chat_unread_elsewhere(chat_jid)
+
+
 def mark_all_chats_as_read() -> Dict[str, List[str]]:
     """Botón "Marcar todos como leídos": deja todos los chats en 0. Devuelve {chat_jid: [ids]} de los
     mensajes recibidos que no estaban leídos, para avisar a WhatsApp."""
