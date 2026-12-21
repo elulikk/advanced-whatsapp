@@ -2450,6 +2450,7 @@ class ChatViewPanel(QWidget):
             ("pin", "pin", "Desfijar" if pinned else "Fijar", not revoked),
             ("star", "star", "Quitar destacado" if msg.get("starred_at") else "Destacar", not revoked),
             ("info", "info", "Info del mensaje", True),
+            ("remind", "clock", "Recordarme…", not revoked),
             (None, "", "", True),
             ("select", "select", "Seleccionar", True),
             (None, "", "", True),
@@ -2491,6 +2492,8 @@ class ChatViewPanel(QWidget):
         elif key == "info":
             from app.ui.extras_dialogs import MessageInfoDialog
             MessageInfoDialog(get_message(msg["id"]) or msg, self).exec()
+        elif key == "remind":
+            self.ai_extras.remind_about(msg, self._quote_snippet(msg))
         elif key == "select":
             self._enter_select_mode(msg["id"])
         elif key == "delete":

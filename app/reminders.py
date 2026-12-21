@@ -60,6 +60,21 @@ def remove_reminder(rid: str, path: Optional[str] = None) -> None:
         _save([r for r in _load(path) if r.get("id") != rid], path)
 
 
+def quick_presets(now: Optional[float] = None) -> List[tuple]:
+    """Opciones rápidas de «Recordarme…» en el menú de un mensaje: [(texto, timestamp)], de la más cercana a la más lejana.
+    «Esta noche» solo aparece si faltan al menos 90 minutos para las 20:00."""
+    from datetime import datetime, timedelta
+    now_ts = time.time() if now is None else now
+    base = datetime.fromtimestamp(now_ts)
+    out = [("En 20 minutos", now_ts + 20 * 60), ("En 1 hora", now_ts + 3600), ("En 3 horas", now_ts + 3 * 3600)]
+    tonight = base.replace(hour=20, minute=0, second=0, microsecond=0)
+    if tonight.timestamp() - now_ts >= 90 * 60:
+        out.append(("Esta noche, a las 20:00", tonight.timestamp()))
+    tomorrow = (base + timedelta(days=1)).replace(hour=9, minute=0, second=0, microsecond=0)
+    out.append(("Mañana, a las 9:00", tomorrow.timestamp()))
+    return [(label, int(ts)) for label, ts in out]
+
+
 def pop_due(now: Optional[float] = None, path: Optional[str] = None) -> List[Dict]:
     """Saca de la lista y devuelve los recordatorios vencidos que todavía vale la pena avisar (<= 12 h de atraso)."""
     now = time.time() if now is None else now

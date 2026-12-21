@@ -22,6 +22,7 @@ from app import db, reminders
 from app.ai import message_summary, psych_analysis as pa, smart_features as sf
 from app.ai.ai_service import AIService
 from app.config import get_pref, get_polish_ai
+from app.logger import log_error
 from app.ui.icons import icon, pixmap as icon_pixmap, tool_button
 from app.ui.theme import C
 
@@ -180,9 +181,9 @@ class QuickReplyBar(QFrame):
 class ReminderDialog(QDialog):
     """Pregunta qué hacer con una fecha/hora detectada: recordatorio local o mensaje programado."""
 
-    def __init__(self, found: Dict, snippet: str, can_schedule: bool, parent=None):
+    def __init__(self, found: Dict, snippet: str, can_schedule: bool, parent=None, title: str = "Fecha detectada"):
         super().__init__(parent)
-        self.setWindowTitle("Fecha detectada")
+        self.setWindowTitle(title)
         self.setMinimumWidth(380)
         self.action = ""
         lay = QVBoxLayout(self)
@@ -207,6 +208,7 @@ class ReminderDialog(QDialog):
         self.b_sched = QPushButton("Programar un mensaje")
         self.b_sched.setToolTip("Lo próximo que escribas en este chat se envía a esa hora")
         self.b_sched.setEnabled(can_schedule)
+        self.b_sched.setVisible(can_schedule)
         self.b_sched.clicked.connect(lambda: self._done("schedule"))
         row.addWidget(self.b_sched)
         b_rem = QPushButton("Recordármelo")
@@ -602,6 +604,49 @@ class AiExtras(QObject):
             self.panel._set_schedule(at)
             self._tip("Escribí el mensaje: sale a la hora elegida")
             self.panel.input_text.setFocus()
+
+    # ── «Recordarme…» desde el menú de cualquier mensaje ──
+    def remind_about(self, msg: dict, snippet: str):
+        """Menú con opciones rápidas (en 1 hora, mañana a las 9…) o fecha a elección; avisa con el texto del mensaje y,
+        al tocar la notificación, abre este chat."""
+        from PySide6.QtGui import QCursor
+        who = "Vos" if msg.get("from_me") else (msg.get("sender_name") or self._name())
+        text = f"{who}: {_elide(' '.join((snippet or '').split()), 160)}" if snippet else "Volver a este mensaje"
+        menu = QMenu(self.panel)
+        options = {}
+        for label, at in reminders.quick_presets():
+            options[menu.addAction(label)] = at
+        menu.addSeparator()
+        act_custom = menu.addAction(icon("clock"), "Elegir fecha y hora…")
+        chosen = menu.exec(QCursor.pos())
+        if chosen is None:
+            return
+        if chosen is act_custom:
+            dlg = ReminderDialog({"ts": int(time.time()) + 3600, "has_time": True}, snippet or text,
+                                 can_schedule=False, parent=self.panel, title="Recordarme este mensaje")
+            dlg.text.setText(text)
+            ok = dlg.exec() == QDialog.Accepted
+            _action, at, custom = dlg.values()
+            dlg.deleteLater()
+            if not ok:
+                return
+            if at <= time.time():
+                QMessageBox.warning(self.panel, "Fecha pasada", "Elegí una fecha y hora futuras.")
+                return
+            text = custom or text
+        else:
+            at = options.get(chosen)
+            if not at:
+                return
+        try:
+            reminders.add_reminder(at, text, self._jid(), self._name())
+        except OSError as e:
+            log_error("No se pudo guardar el recordatorio", e)
+            QMessageBox.warning(self.panel, "Recordatorio", f"No se pudo guardar el recordatorio: {e}")
+            return
+        when = datetime.fromtimestamp(at)
+        day = "hoy" if when.date() == datetime.now().date() else when.strftime("%d/%m")
+        self._tip(f"Te lo recuerdo {day} a las {when.strftime('%H:%M')}")
 
     def _tip(self, text: str):
         from PySide6.QtWidgets import QToolTip

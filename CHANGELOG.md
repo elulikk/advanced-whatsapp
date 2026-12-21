@@ -44,6 +44,9 @@
   como estaba y ofrece el actualizador de emergencia `ACTUALIZAR_ADVANCEDWHATSAPP.bat`. Si ya se bajó y falta reiniciar, lo avisa.
 - **El APK de Android se compila y se publica solo** (GitHub Actions) cada vez que llega a `main` un cambio de la app de
   Android o del gateway, así el botón «Actualizar Advanced WhatsApp» del celular siempre encuentra la versión nueva.
+- **Recordarme un mensaje** (PC): clic derecho en un mensaje › «Recordarme…» y elegís cuándo: en 20 minutos, en 1 hora,
+  en 3 horas, esta noche a las 20, mañana a las 9 o una fecha y hora a elección. A esa hora llega una notificación con
+  el mensaje, y tocarla abre el chat. Sirve para lo que querés contestar más tarde sin que se pierda.
 - **Marcar como no leído** (PC): clic derecho en un chat de la lista › «Marcar como no leído» lo deja con el contador
   para acordarte de volver, como en WhatsApp (si era el chat abierto, se cierra). Al abrirlo de nuevo vuelve a
   quedar leído. No cambia los tildes que ya vio la otra persona.
