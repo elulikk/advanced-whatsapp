@@ -315,3 +315,14 @@ def test_mark_all_chats_as_read():
     assert set(result) == {CHAT, "222@s.whatsapp.net"}
     assert result[CHAT] == ["a1"]
     assert db.get_total_unread_count() == 0
+
+
+def test_find_in_chat_covers_whole_history_ignoring_accents():
+    jid = "5491100000009@s.whatsapp.net"
+    db.save_message("viejo", jid, jid, "Ana", False, "La reunión es el LUNES", 1000)
+    for i in range(60):
+        db.save_message(f"m{i}", jid, jid, "Ana", False, f"relleno {i}", 2000 + i)
+    db.save_message("nuevo", jid, "me", "Yo", True, "confirmo la reunion", 3000)
+    db.save_message("otro", "5491100000010@s.whatsapp.net", "x", "Beto", False, "reunión", 4000)
+    assert db.find_in_chat(jid, "Reunión") == ["nuevo", "viejo"]
+    assert db.find_in_chat(jid, "   ") == []

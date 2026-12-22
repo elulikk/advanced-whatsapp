@@ -2,6 +2,7 @@ import os
 import sqlite3
 import threading
 import time
+import unicodedata
 from contextlib import contextmanager
 from typing import List, Dict, Optional, Any
 from app.config import DB_PATH
@@ -1283,6 +1284,26 @@ def set_message_pinned(msg_id: str, pinned: bool) -> bool:
                 ORDER BY pinned_at DESC LIMIT ?)
         """, (row["chat_jid"], row["chat_jid"], MAX_PINNED))
         return True
+
+
+def fold_search(text: str) -> str:
+    """Sin mayúsculas ni acentos, carácter por carácter (así las posiciones coinciden con el texto original)."""
+    return "".join(unicodedata.normalize("NFD", c)[0].lower()[0] for c in text or "")
+
+
+def find_in_chat(chat_jid: str, term: str) -> List[str]:
+    """Ids de los mensajes de todo el chat que contienen `term` (texto, pie, transcripción o texto leído de una foto),
+    del más nuevo al más viejo. No distingue mayúsculas ni acentos."""
+    needle = fold_search(term.strip())
+    if not needle:
+        return []
+    with db_conn() as conn:
+        rows = conn.execute(
+            "SELECT id, text, transcript, image_desc, image_ocr FROM messages "
+            "WHERE chat_jid = ? AND COALESCE(media_type, '') != 'revoked' ORDER BY timestamp DESC, created_at DESC",
+            (chat_jid,))
+        return [r["id"] for r in rows
+                if any(needle in fold_search(r[k]) for k in ("text", "transcript", "image_desc", "image_ocr") if r[k])]
 
 
 def count_messages_since(chat_jid: str, timestamp: int) -> int:

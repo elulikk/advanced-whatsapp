@@ -27,7 +27,8 @@ from app.db import (
     resolve_phone, get_messages, mark_chat_as_read, clear_chat_messages, get_message, get_reactions, set_reaction,
     get_pinned_messages, set_message_pinned, delete_messages, revoke_message_local, save_message, _preview_for,
     MAX_PINNED, count_messages_since, get_or_create_chat, save_or_update_contact, set_message_starred, parse_poll,
-    get_chat, apply_message_edit, get_reactor_names, find_quoted_message, get_message_days, first_message_from
+    get_chat, apply_message_edit, get_reactor_names, find_quoted_message, get_message_days, first_message_from,
+    find_in_chat, fold_search
 )
 from app.ui.message_menu import (
     ReactionBar, MessageContextMenu, ForwardDialog, SHADOW, add_shadow, EditMessageDialog, can_edit,
@@ -418,6 +419,7 @@ class ChatViewPanel(QWidget):
 
         # Menú de mensaje: responder / seleccionar / fijados
         self._msg_frames: list = []      # [(QTextFrame, msg_id)] del último repintado
+        self._search_current = None      # coincidencia actual de «Buscar en el chat»
         self._reply_to = None            # mensaje al que se está respondiendo
         self._select_mode = False
         self._selected: set = set()
@@ -612,18 +614,18 @@ class ChatViewPanel(QWidget):
         self.search_bar.setPlaceholderText("Buscar en el chat")
         self.search_bar.addAction(icon("search", C["text_3"], 16), QLineEdit.LeadingPosition)
         self.search_bar.returnPressed.connect(self._on_search_submit)
-        self.search_bar.textChanged.connect(lambda _: self.lbl_search_info.setText(""))
+        self.search_bar.textChanged.connect(self._reset_search)
         self.search_bar.installEventFilter(self)
         sr_lay.addWidget(self.search_bar, stretch=1)
         self.lbl_search_info = QLabel("")
         self.lbl_search_info.setObjectName("hint")
         sr_lay.addWidget(self.lbl_search_info)
         sr_lay.addSpacing(4)
-        btn_prev = tool_button("up", "Anterior  (Shift+Enter)", icon_size=16)
-        btn_prev.clicked.connect(lambda: self._on_search_submit(backward=True))
+        btn_prev = tool_button("up", "Más antiguo  (Enter)", icon_size=16)
+        btn_prev.clicked.connect(lambda: self._on_search_submit())
         sr_lay.addWidget(btn_prev)
-        btn_next = tool_button("down", "Siguiente  (Enter)", icon_size=16)
-        btn_next.clicked.connect(self._on_search_submit)
+        btn_next = tool_button("down", "Más reciente  (Shift+Enter)", icon_size=16)
+        btn_next.clicked.connect(lambda: self._on_search_submit(newer=True))
         sr_lay.addWidget(btn_next)
         btn_close_search = tool_button("close", "Cerrar  (Esc)", icon_size=16)
         btn_close_search.clicked.connect(self._close_search)
@@ -1042,27 +1044,77 @@ class ChatViewPanel(QWidget):
 
     def _close_search(self):
         self.search_row.setVisible(False)
-        self.lbl_search_info.setText("")
+        self._reset_search()
         cur = self.txt_messages.textCursor()
         cur.clearSelection()
         self.txt_messages.setTextCursor(cur)
         self.input_text.setFocus()
 
-    def _on_search_submit(self, backward: bool = False):
+    def _reset_search(self, _text: str = ""):
+        self._search_current = None   # (chat, término, id) de la coincidencia en la que se está parado
+        self.lbl_search_info.setText("")
+
+    def _on_search_submit(self, newer: bool = False):
+        """Busca en todo el historial del chat (no solo en lo cargado). Arranca por lo más reciente, como WhatsApp."""
         text = self.search_bar.text().strip()
-        if not text:
+        if not text or not self.current_chat:
             return
-        flags = QTextDocument.FindBackward if backward else QTextDocument.FindFlag(0)
+        jid = self.current_chat.get("jid")
+        try:
+            hits = find_in_chat(jid, text)   # se vuelve a consultar: pueden haber llegado o borrado mensajes
+        except Exception as e:
+            log_warning("[Chat] No se pudo buscar en el chat", e)
+            self.lbl_search_info.setText("No se pudo buscar")
+            return
+        if not hits:
+            self._search_current = None
+            self.lbl_search_info.setText("Sin resultados")
+            return
+        current = self._search_current
+        if current and current[:2] == (jid, text) and current[2] in hits:
+            pos = (hits.index(current[2]) + (-1 if newer else 1)) % len(hits)
+        else:
+            pos = len(hits) - 1 if newer else 0
+        self._search_current = (jid, text, hits[pos])
+        self.lbl_search_info.setText(f"{pos + 1} de {len(hits)}")
+        self._show_search_hit(hits[pos], text)
+
+    def _message_frame(self, msg_id: str):
+        """Bloque dibujado del mensaje (una foto de un álbum está dentro del bloque del álbum), o None."""
+        for frame, mid in self._msg_frames:
+            if mid == msg_id or any(m["id"] == msg_id for m in self._albums.get(mid, [])):
+                return frame
+        return None
+
+    def _show_search_hit(self, msg_id: str, term: str):
+        """Lleva la vista a la coincidencia (cargando historial si hace falta) y marca la palabra."""
         self._follow_bottom = False
-        if self.txt_messages.find(text, flags):
-            self.lbl_search_info.setText("")
+        if self._message_frame(msg_id) is None:
+            self.show_message(msg_id)
+        self._pending_restore = None
+        frame = self._message_frame(msg_id)
+        if frame is None:
             return
-        # Búsqueda circular: volver al otro extremo y reintentar
-        cur = self.txt_messages.textCursor()
-        cur.movePosition(QTextCursor.End if backward else QTextCursor.Start)
+        doc = self.txt_messages.document()
+        cur = QTextCursor(doc)
+        cur.setPosition(frame.firstPosition())   # si no se ve la palabra (transcripción plegada), al mensaje igual
+        needle = fold_search(term)
+        # Qt cuenta en UTF-16 (un emoji ocupa dos posiciones) y Python no
+        units = lambda s: len(s.encode("utf-16-le", "surrogatepass")) // 2
+        block = doc.findBlock(frame.firstPosition())
+        while block.isValid() and block.position() <= frame.lastPosition():
+            shown = block.text()
+            at = fold_search(shown).find(needle)
+            if at >= 0:
+                start = block.position() + units(shown[:at])
+                cur.setPosition(start)
+                cur.setPosition(start + units(shown[at:at + len(needle)]), QTextCursor.KeepAnchor)
+                break
+            block = block.next()
         self.txt_messages.setTextCursor(cur)
-        found = self.txt_messages.find(text, flags)
-        self.lbl_search_info.setText("" if found else "Sin resultados")
+        sb = self.txt_messages.verticalScrollBar()
+        top = self.txt_messages.cursorRect().top()
+        sb.setValue(sb.value() + top - self.txt_messages.viewport().height() // 3)
 
     def _search_btn_clicked(self):
         if self.search_row.isVisible():
@@ -2307,7 +2359,7 @@ class ChatViewPanel(QWidget):
                 self._close_search()
                 return True
             if event.key() in (Qt.Key_Return, Qt.Key_Enter) and event.modifiers() & Qt.ShiftModifier:
-                self._on_search_submit(backward=True)
+                self._on_search_submit(newer=True)
                 return True
         # Soltar un tag de la paleta sobre el chat abierto (mensajes o cabecera) = ponérselo
         if obj in (self.txt_messages.viewport(), self.header_frame) and self.current_chat \

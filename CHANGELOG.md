@@ -44,6 +44,9 @@
   como estaba y ofrece el actualizador de emergencia `ACTUALIZAR_ADVANCEDWHATSAPP.bat`. Si ya se bajó y falta reiniciar, lo avisa.
 - **El APK de Android se compila y se publica solo** (GitHub Actions) cada vez que llega a `main` un cambio de la app de
   Android o del gateway, así el botón «Actualizar Advanced WhatsApp» del celular siempre encuentra la versión nueva.
+- **Buscar en todo el chat** (PC): Ctrl+F ahora encuentra mensajes de cualquier fecha, no solo los que estaban en
+  pantalla. Arranca por el más reciente, muestra «2 de 7», con Enter vas a los más antiguos (Shift+Enter, a los más
+  nuevos), no importan las mayúsculas ni los acentos, y también busca en transcripciones de audios y texto de fotos.
 - **Recordarme un mensaje** (PC): clic derecho en un mensaje › «Recordarme…» y elegís cuándo: en 20 minutos, en 1 hora,
   en 3 horas, esta noche a las 20, mañana a las 9 o una fecha y hora a elección. A esa hora llega una notificación con
   el mensaje, y tocarla abre el chat. Sirve para lo que querés contestar más tarde sin que se pierda.
