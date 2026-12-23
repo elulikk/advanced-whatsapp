@@ -22,7 +22,7 @@ from PySide6.QtGui import (
 from PySide6.QtCore import QUrl, QEvent, QPointF, QRectF
 
 from app.ui.contact_info_panel import format_phone
-from app import polls, quick_replies
+from app import polls, quick_replies, wa_format
 from app.db import (
     resolve_phone, get_messages, mark_chat_as_read, clear_chat_messages, get_message, get_reactions, set_reaction,
     get_pinned_messages, set_message_pinned, delete_messages, revoke_message_local, save_message, _preview_for,
@@ -1618,23 +1618,6 @@ class ChatViewPanel(QWidget):
             self.refresh_messages(scroll_to_bottom=False)
             QMessageBox.warning(self, "No se pudo reaccionar", str(res.get("error", "Desconocido")))
 
-    _URL_RE = re.compile(r"(https?://[^\s<]+|www\.[^\s<]+)")
-
-    @classmethod
-    def _linkify(cls, text: str) -> str:
-        """Escapa el texto y convierte las direcciones web en enlaces clicables."""
-        out, pos = [], 0
-        for m in cls._URL_RE.finditer(text):
-            out.append(html.escape(text[pos:m.start()]))
-            url = m.group(0).rstrip(".,;:)!?")
-            tail = m.group(0)[len(url):]
-            href = url if url.startswith("http") else "https://" + url
-            out.append(f'<a href="{html.escape(href)}" style="color: {C["link"]};">{html.escape(url)}</a>'
-                       + html.escape(tail))
-            pos = m.end()
-        out.append(html.escape(text[pos:]))
-        return "".join(out).replace("\n", "<br/>")
-
     @staticmethod
     def _react_link(msg_id: str) -> str:
         return (f'<a href="advancedwhatsapp://react/{msg_id}" style="text-decoration: none;" title="Reaccionar">'
@@ -1969,7 +1952,7 @@ class ChatViewPanel(QWidget):
                     f'{q_link} color: {q_color};"><span style="color: {q_color}; font-size: 11px; font-weight: 600;">'
                     f'{html.escape(quoted_sender or "")}</span></a><br>'
                     f'{q_link} color: {C["text_2"]};"><span style="color: {C["text_2"]}; font-size: 12px;">'
-                    f'{html.escape(quoted_text)}</span></a>',
+                    f'{html.escape(wa_format.strip(quoted_text))}</span></a>',
                     bg="rgba(0,0,0,0.20)", accent=q_color)
 
             # Los archivos solo se descargan cuando el usuario hace clic (Descargar / Abrir / reproducir)
@@ -2082,9 +2065,9 @@ class ChatViewPanel(QWidget):
                     content_text += (f' <a href="advancedwhatsapp://original/{msg["id"]}" style="color: {C["link"]};">'
                                      f'Ver original</a>')
             else:
-                content_text = self._linkify(raw_text)
+                content_text = wa_format.to_html(raw_text, C["link"])
                 if media_type == "text":
-                    content_text += self._link_card(raw_text, panel)
+                    content_text += self._link_card(wa_format.strip(raw_text), panel)
 
             sender_html = ""
             sender_name = msg.get("sender_name") or ""

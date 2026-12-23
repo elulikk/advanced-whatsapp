@@ -2,6 +2,10 @@
 
 ## Sin publicar
 
+### Formato de texto en los mensajes (PC)
+- *Negrita*, _cursiva_, ~tachado~ y monoespaciado se ven como en el celular, en vez de con los
+  símbolos sueltos; la lista de chats y las citas los muestran limpios. «Copiar» sigue copiando el texto tal cual se escribió.
+
 ### Nuevo (PC, 1.1.0): lo mejor de ERIK
 - **Abrir los enlaces de WhatsApp en la app**: un «Enviar WhatsApp» de una página (`wa.me`, `api.whatsapp.com`,
   `whatsapp://send`) abre el chat de ese número en Advanced WhatsApp con el texto del enlace como borrador, para

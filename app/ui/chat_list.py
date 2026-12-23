@@ -18,7 +18,7 @@ from app.ui.theme import C, HEADER_H, R_LG, unread_badge_qss
 from app.ui.icons import icon, tool_button, pixmap
 from app.ui.effects import HoverFade, mix, overlay, menu_below
 from app import tags as tagdb
-from app import chat_lock, drafts, thumb_cache
+from app import chat_lock, drafts, thumb_cache, wa_format
 from app import organization as org
 from app.ui import lock_dialogs
 from app.ui.tag_widgets import (TagPalettePanel, TagManagerDialog, paint_avatar_tags, tags_tooltip, tag_pixmap,
@@ -244,7 +244,7 @@ def _preview_text(chat_data: dict) -> str:
         return chat_lock.LOCKED_PREVIEW
     last_msg = (chat_data.get("last_message_text") or "").strip()
     if last_msg:
-        return last_msg
+        return wa_format.strip(last_msg)
     return "Mensaje reciente" if chat_data.get("last_message_time", 0) > 0 else "Sin mensajes"
 
 
