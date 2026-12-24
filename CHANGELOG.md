@@ -2,6 +2,11 @@
 
 ## Sin publicar
 
+### Buscar mensajes en todos los chats (PC)
+- El buscador de la lista (Ctrl+K) ahora muestra, debajo de los chats, los **mensajes** de cualquier conversación o grupo que
+  contienen lo escrito (también en transcripciones y texto leído de fotos, sin distinguir acentos). Un clic abre el chat en
+  ese mensaje con la palabra marcada. Los chats bloqueados no se buscan.
+
 ### Formato de texto en los mensajes (PC)
 - *Negrita*, _cursiva_, ~tachado~ y monoespaciado se ven como en el celular, en vez de con los
   símbolos sueltos; la lista de chats y las citas los muestran limpios. «Copiar» sigue copiando el texto tal cual se escribió.

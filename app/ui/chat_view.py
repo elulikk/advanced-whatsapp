@@ -1116,6 +1116,11 @@ class ChatViewPanel(QWidget):
         top = self.txt_messages.cursorRect().top()
         sb.setValue(sb.value() + top - self.txt_messages.viewport().height() // 3)
 
+    def show_search_result(self, chat_jid: str, msg_id: str, term: str):
+        """Va a un mensaje hallado desde la lista de chats y marca lo buscado (si ese chat sigue abierto)."""
+        if self.current_chat and self.current_chat.get("jid") == chat_jid:
+            self._show_search_hit(msg_id, term)
+
     def _search_btn_clicked(self):
         if self.search_row.isVisible():
             self._close_search()

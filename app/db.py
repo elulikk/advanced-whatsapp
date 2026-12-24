@@ -4,6 +4,7 @@ import threading
 import time
 import unicodedata
 from contextlib import contextmanager
+from functools import lru_cache
 from typing import List, Dict, Optional, Any
 from app.config import DB_PATH
 from app.logger import log_warning
@@ -1286,9 +1287,47 @@ def set_message_pinned(msg_id: str, pinned: bool) -> bool:
         return True
 
 
+@lru_cache(maxsize=4096)
+def _fold_char(c: str) -> str:
+    return unicodedata.normalize("NFD", c)[0].lower()[0]
+
+
 def fold_search(text: str) -> str:
     """Sin mayúsculas ni acentos, carácter por carácter (así las posiciones coinciden con el texto original)."""
-    return "".join(unicodedata.normalize("NFD", c)[0].lower()[0] for c in text or "")
+    text = text or ""
+    if text.isascii():   # lo más común, y rápido: importa al buscar en todo el historial
+        return text.lower()
+    return "".join(map(_fold_char, text))
+
+
+def search_messages(term: str, limit: int = 40) -> List[Dict[str, Any]]:
+    """Mensajes de todos los chats y grupos que contienen `term`, del más nuevo al más viejo, sin distinguir
+    mayúsculas ni acentos. Cada uno trae su "chat", el campo que coincidió ("match_field") y su texto ("match_text").
+    Los chats bloqueados (y por lo tanto los ocultos) no se buscan: su contenido se vería sin la contraseña."""
+    needle = fold_search(term.strip())
+    if not needle:
+        return []
+    found: List[Dict[str, Any]] = []
+    with db_conn() as conn:
+        chats = {r["jid"]: dict(r) for r in conn.execute(
+            f"SELECT * FROM chats WHERE {VISIBLE_CHAT_SQL} AND jid NOT IN (SELECT chat_jid FROM chat_locks) "
+            "AND jid NOT IN (SELECT chat_jid FROM chat_hidden)")}
+        rows = conn.execute(
+            "SELECT id, chat_jid, from_me, sender_name, timestamp, text, transcript, image_desc, image_ocr "
+            "FROM messages WHERE COALESCE(media_type, '') != 'revoked' ORDER BY timestamp DESC, created_at DESC")
+        for r in rows:
+            chat = chats.get(r["chat_jid"])
+            if chat is None:
+                continue
+            field = next((k for k in ("text", "transcript", "image_desc", "image_ocr")
+                          if r[k] and needle in fold_search(r[k])), None)
+            if field:
+                found.append({"id": r["id"], "chat": chat, "from_me": bool(r["from_me"]),
+                              "sender_name": r["sender_name"], "timestamp": r["timestamp"],
+                              "match_field": field, "match_text": r[field]})
+                if len(found) >= limit:
+                    break
+    return found
 
 
 def find_in_chat(chat_jid: str, term: str) -> List[str]:

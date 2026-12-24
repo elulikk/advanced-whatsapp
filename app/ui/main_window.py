@@ -305,6 +305,7 @@ class MainWindow(QMainWindow):
 
         # Conexiones internas de Paneles
         self.chat_list_panel.chat_selected.connect(self._on_chat_selected)
+        self.chat_list_panel.message_chosen.connect(self._on_message_found)
         self.chat_list_panel.open_qr_requested.connect(self._open_qr_dialog)
         self.chat_list_panel.reconnect_requested.connect(
             lambda: threading.Thread(target=self.gateway.reconnect, daemon=True).start())
@@ -360,6 +361,18 @@ class MainWindow(QMainWindow):
         self.chat_view_panel.load_chat(chat_data)
         self.chat_list_panel.reload_chats(select_jid=chat_data.get("jid"))
         self.notifications.chat_opened(chat_data.get("jid"))
+
+    def _on_message_found(self, jid: str, msg_id: str, term: str):
+        """Clic en un mensaje del buscador de la lista: abre su chat y lo muestra resaltado."""
+        chat = get_chat(jid)
+        if not chat:
+            return
+        if self._current_jid_open() == jid:
+            self.chat_view_panel.show_search_result(jid, msg_id, term)
+            return
+        self._on_chat_selected(chat)
+        # El chat recién abierto termina de acomodarse antes de saltar (si no, gana el salto al final)
+        QTimer.singleShot(300, lambda: self.chat_view_panel.show_search_result(jid, msg_id, term))
 
     def _current_jid_open(self):
         cur = self.chat_view_panel.current_chat

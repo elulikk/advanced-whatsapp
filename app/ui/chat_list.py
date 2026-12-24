@@ -503,6 +503,10 @@ class ChipScrollArea(QScrollArea):
         e.accept()
 
 
+QWIDGETSIZE_MAX = (1 << 24) - 1   # "sin tope" de altura en Qt
+CHAT_ROWS_WHILE_SEARCHING = 3      # con mensajes encontrados, los chats ocupan hasta estas filas
+
+
 class ChatListPanel(QWidget):
     """Panel lateral con barra de búsqueda, filtros y lista de chats."""
     chat_selected = Signal(dict)
@@ -517,6 +521,7 @@ class ChatListPanel(QWidget):
     chat_marked_read = Signal(str)    # jid (para borrar su notificación)
     chat_marked_unread = Signal(str)  # jid (si es el chat abierto, se cierra para que quede pendiente)
     all_marked_read = Signal()
+    message_chosen = Signal(str, str, str)   # mensaje encontrado: jid, id, lo buscado
 
     ROW_HEIGHT = 64
 
@@ -626,7 +631,7 @@ class ChatListPanel(QWidget):
 
         self.txt_search = QLineEdit()
         self.txt_search.setObjectName("searchField")
-        self.txt_search.setPlaceholderText("Buscar chat o número  (Ctrl+K)")
+        self.txt_search.setPlaceholderText("Buscar chats y mensajes  (Ctrl+K)")
         self.txt_search.addAction(icon("search", C["text_3"], 16), QLineEdit.LeadingPosition)
         self.txt_search.setClearButtonEnabled(True)
         act_ai = self.txt_search.addAction(icon("sparkle", C["accent"], 16), QLineEdit.TrailingPosition)
@@ -710,6 +715,12 @@ class ChatListPanel(QWidget):
         self.lbl_no_results.setVisible(False)
         layout.addWidget(self.lbl_no_results, stretch=1)
 
+        from app.ui.message_results import MessageResultsPanel   # importa de este módulo: acá para no hacer un ciclo
+        self.message_results = MessageResultsPanel()
+        self.message_results.message_chosen.connect(self.message_chosen.emit)
+        self.message_results.results_changed.connect(self._layout_results)
+        layout.addWidget(self.message_results, stretch=2)
+
     def set_connection_state(self, status: str):
         self._conn_state = status or "disconnected"
         if self._conn_state == "connected":
@@ -782,6 +793,9 @@ class ChatListPanel(QWidget):
                 self.list_widget.setFocus()
                 self.list_widget.setCurrentRow(0)
                 return True
+            if event.key() == Qt.Key_Down and self.message_results.count():
+                self.message_results.focus_first()
+                return True
         return super().eventFilter(obj, event)
 
     def _open_first_result(self):
@@ -789,6 +803,8 @@ class ChatListPanel(QWidget):
         if item:
             self.list_widget.setCurrentItem(item)
             self._on_item_clicked(item)
+        else:
+            self.message_results.open_first()
 
     def _show_options_menu(self):
         menu = QMenu(self)
@@ -868,6 +884,8 @@ class ChatListPanel(QWidget):
             self.chat_selected.emit(chat)
 
     def _on_search_changed(self, text: str):
+        if not text.strip():
+            self.message_results.clear()   # al borrar, los mensajes se van enseguida
         self._search_timer.start()
 
     def _on_search_timeout(self):
@@ -883,6 +901,7 @@ class ChatListPanel(QWidget):
                 return
             self._secret_miss = text
         self.reload_chats()
+        self.message_results.search(text)
 
     # ── Carpetas inteligentes y Archivados ──
 
@@ -997,8 +1016,8 @@ class ChatListPanel(QWidget):
         self.list_widget.setUpdatesEnabled(True)
 
         empty = not chats
-        self.list_widget.setVisible(not empty)
-        self.lbl_no_results.setVisible(empty)
+        self.message_results.drop_locked()
+        self._layout_results()
         if empty:
             self.lbl_no_results.setText(
                 "No hay chats que coincidan." if search else
@@ -1007,6 +1026,15 @@ class ChatListPanel(QWidget):
                  "archived": "No hay chats archivados."}.get(
                     self._filter, "No hay chats en esta carpeta." if self._filter.startswith("folder:")
                     else "Todavía no hay chats."))
+
+    def _layout_results(self):
+        """Reparte la columna entre los chats y los mensajes encontrados."""
+        rows = self.list_widget.count()
+        found = self.message_results.count() > 0
+        self.list_widget.setMaximumHeight(min(rows, CHAT_ROWS_WHILE_SEARCHING) * self.ROW_HEIGHT + 4
+                                          if found else QWIDGETSIZE_MAX)
+        self.list_widget.setVisible(rows > 0)
+        self.lbl_no_results.setVisible(rows == 0 and not found)
 
     def _on_scroll(self, value):
         sb = self.list_widget.verticalScrollBar()
