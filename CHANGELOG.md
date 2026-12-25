@@ -2,6 +2,10 @@
 
 ## Sin publicar
 
+### Emojis al escribir `:palabra` (PC)
+- Escribiendo `:risa`, `:corazon`, `:pulgar`… aparece sobre el campo de mensaje la lista de emojis que coinciden
+  (primero los que usás). ↑/↓ para moverte, Enter o Tab para ponerlo, Esc para cerrarla. No molesta con horas («10:30») ni enlaces.
+
 ### Buscar mensajes en todos los chats (PC)
 - El buscador de la lista (Ctrl+K) ahora muestra, debajo de los chats, los **mensajes** de cualquier conversación o grupo que
   contienen lo escrito (también en transcripciones y texto leído de fotos, sin distinguir acentos). Un clic abre el chat en

@@ -27,6 +27,7 @@ LISTED: List[Tuple[str, str]] = [
     ("Ctrl+K", "Buscar un chat"),
     ("Ctrl+F", "Buscar dentro del chat abierto"),
     ("Ctrl+G", "Ir a una fecha del chat abierto"),
+    (":palabra (al escribir)", "Sugerir emojis: ↑/↓ y Enter para elegir"),
     ("↑ (con el campo vacío)", "Editar tu último mensaje (hasta 15 minutos)"),
     ("Ctrl+Shift+R", "Marcar el chat como leído"),
     ("Ctrl+Shift+M", "Silenciar 8 horas / reactivar notificaciones"),

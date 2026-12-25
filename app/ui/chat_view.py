@@ -56,6 +56,7 @@ from app.albums import group_albums
 from app.ui.chat_list import AvatarWidget, format_hour, format_day_label, resolve_display_name
 from app.ui.theme import C, HEADER_H, R_MD, R_LG, R_SM
 from app.ui.icons import icon, tool_button, image as icon_image, pixmap as icon_pixmap
+from app.ui.emoji_suggest import EmojiSuggester
 from app.ui.brand import brand_pixmap
 from app.ui.effects import HoverFade, overlay, menu_below, mix
 from app import tags as tagdb
@@ -243,6 +244,7 @@ class MessageInputEdit(QTextEdit):
         self._radius = radius
         self._line_height = line_height
         self._chrome = 12
+        self.suggester = None   # sugerencias de emojis al escribir «:palabra» (ver emoji_suggest.py)
         self.setPlaceholderText(placeholder)
         self.setAcceptRichText(False)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -319,6 +321,9 @@ class MessageInputEdit(QTextEdit):
         return True
 
     def keyPressEvent(self, event: QKeyEvent):
+        if self.suggester and self.suggester.handle_key(event):
+            event.accept()
+            return
         if event.key() == Qt.Key_Up and not event.modifiers() and not self.toPlainText():
             event.accept()
             self.edit_last_requested.emit()
@@ -342,6 +347,8 @@ class MessageInputEdit(QTextEdit):
                 return
         else:
             super().keyPressEvent(event)
+            if self.suggester and (event.text() or self.suggester.is_open()):
+                self.suggester.refresh()
 
     def _pasted_media(self, source):
         """('files', [rutas]) | ('image', QImage) | None. Si el portapapeles trae texto, se pega el texto."""
@@ -934,6 +941,7 @@ class ChatViewPanel(QWidget):
         self.input_text.files_pasted.connect(self._attach_pasted_files)
         self.input_text.installEventFilter(self)
         self.input_text.viewport().installEventFilter(self)
+        self.input_text.suggester = EmojiSuggester(self.input_text)
         composer_layout.addWidget(self.input_text, stretch=1)
 
         # Grabación de nota de voz: ocupa el lugar del campo de texto mientras se graba o se envía
